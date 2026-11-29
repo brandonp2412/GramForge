@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="nz.presley.gramforge.fixtureqa">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
+    <application android:label="GramForge Filter Fixtures" android:hasCode="true" />
+    <instrumentation android:name=".FilterFixtures"
+        android:targetPackage="com.instagram.android.gramforgehushqa"
+        android:label="GramForge QA filter fixtures" />
+</manifest>

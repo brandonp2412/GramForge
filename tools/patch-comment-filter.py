@@ -250,140 +250,82 @@ def locate_row(root: Path) -> Path:
     return matches[0]
 
 
-COMMENT_VIEW_FILTER_SMALI = """.class public final Lcom/gramforge/CommentViewFilter;
+LEGACY_LIST_FILTER_SMALI = """.class public final Lcom/gramforge/CommentListFilter;
 .super Ljava/lang/Object;
-.implements Landroid/view/ViewTreeObserver$OnGlobalLayoutListener;
 
-.field private static final installed:Ljava/util/WeakHashMap;
-
-.field private final root:Landroid/view/View;
-
-.method static constructor <clinit>()V
-    .locals 1
-    new-instance v0, Ljava/util/WeakHashMap;
-    invoke-direct {v0}, Ljava/util/WeakHashMap;-><init>()V
-    sput-object v0, Lcom/gramforge/CommentViewFilter;->installed:Ljava/util/WeakHashMap;
-    return-void
-.end method
-
-.method private constructor <init>(Landroid/view/View;)V
-    .locals 0
-    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
-    iput-object p1, p0, Lcom/gramforge/CommentViewFilter;->root:Landroid/view/View;
-    return-void
-.end method
-
-.method public static install(Landroid/view/View;)V
-    .locals 4
-    if-eqz p0, :done
-    sget-object v0, Lcom/gramforge/CommentViewFilter;->installed:Ljava/util/WeakHashMap;
-    invoke-virtual {v0, p0}, Ljava/util/WeakHashMap;->containsKey(Ljava/lang/Object;)Z
+.method public static shouldHideRow(LX/062s;)Z
+    .locals 3
+    if-eqz p0, :keep
+    iget-object v0, p0, LX/062s;->A08:LX/0405;
+    sget-object v1, LX/0405;->A05:LX/0405;
+    if-ne v0, v1, :original
+    iget-object v0, p0, LX/062s;->A0U:Ljava/lang/String;
+    if-nez v0, :check
+    :original
+    iget-object v0, p0, LX/062s;->A0P:Ljava/lang/String;
+    :check
+    if-eqz v0, :keep
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
     move-result v1
-    if-nez v1, :done
-    sget-object v1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
-    invoke-virtual {v0, p0, v1}, Ljava/util/WeakHashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-
-    new-instance v2, Lcom/gramforge/CommentViewFilter;
-    invoke-direct {v2, p0}, Lcom/gramforge/CommentViewFilter;-><init>(Landroid/view/View;)V
-
-    invoke-virtual {p0}, Landroid/view/View;->getViewTreeObserver()Landroid/view/ViewTreeObserver;
-    move-result-object v3
-    invoke-virtual {v3, v2}, Landroid/view/ViewTreeObserver;->addOnGlobalLayoutListener(Landroid/view/ViewTreeObserver$OnGlobalLayoutListener;)V
-
-    invoke-static {p0}, Lcom/gramforge/CommentViewFilter;->filter(Landroid/view/View;)V
-    :done
-    return-void
-.end method
-
-.method public onGlobalLayout()V
-    .locals 1
-    iget-object v0, p0, Lcom/gramforge/CommentViewFilter;->root:Landroid/view/View;
-    invoke-static {v0}, Lcom/gramforge/CommentViewFilter;->filter(Landroid/view/View;)V
-    return-void
-.end method
-
-.method private static filter(Landroid/view/View;)V
-    .locals 7
-    if-eqz p0, :done
-    const v0, 0x7f0b3e69
-    invoke-virtual {p0, v0}, Landroid/view/View;->findViewById(I)Landroid/view/View;
-    move-result-object v0
-    instance-of v1, v0, Landroidx/recyclerview/widget/RecyclerView;
-    if-eqz v1, :done
-    check-cast v0, Landroid/view/ViewGroup;
-
-    invoke-virtual {v0}, Landroid/view/ViewGroup;->getChildCount()I
-    move-result v1
+    if-nez v1, :keep
+    invoke-static {v0}, Lcom/gramforge/CommentFilter;->shouldHide(Ljava/lang/String;)Z
+    move-result v2
+    return v2
+    :keep
     const/4 v2, 0x0
-    :loop
-    if-ge v2, v1, :done
-    invoke-virtual {v0, v2}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
+    return v2
+.end method
+
+.method public static filter(Ljava/util/List;)Ljava/util/List;
+    .locals 6
+    if-eqz p0, :original
+    new-instance v0, Ljava/util/ArrayList;
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+    invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+    move-result-object v1
+    const/4 v2, 0x0
+    :next
+    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+    move-result v3
+    if-eqz v3, :done
+    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
     move-result-object v3
-    invoke-static {v3}, Lcom/gramforge/CommentViewFilter;->isSpamRow(Landroid/view/View;)Z
+    instance-of v4, v3, LX/062s;
+    if-eqz v4, :keep
+    move-object v4, v3
+    check-cast v4, LX/062s;
+    invoke-static {v4}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/062s;)Z
     move-result v4
     if-eqz v4, :keep
-    const/16 v5, 0x8
-    invoke-virtual {v3, v5}, Landroid/view/View;->setVisibility(I)V
+    add-int/lit8 v2, v2, 0x1
     goto :next
     :keep
-    invoke-virtual {v3}, Landroid/view/View;->getVisibility()I
-    move-result v5
-    const/16 v6, 0x8
-    if-ne v5, v6, :next
-    const/4 v5, 0x0
-    invoke-virtual {v3, v5}, Landroid/view/View;->setVisibility(I)V
-    :next
-    add-int/lit8 v2, v2, 0x1
-    goto :loop
+    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    goto :next
     :done
-    return-void
-.end method
-
-.method private static isSpamRow(Landroid/view/View;)Z
-    .locals 7
-    if-eqz p0, :visible
-    invoke-virtual {p0}, Landroid/view/View;->getContentDescription()Ljava/lang/CharSequence;
-    move-result-object v0
-    if-eqz v0, :children
-    invoke-virtual {v0}, Ljava/lang/Object;->toString()Ljava/lang/String;
-    move-result-object v0
-    const-string v1, " said "
-    invoke-virtual {v0, v1}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
-    move-result v2
-    if-ltz v2, :children
-    add-int/lit8 v2, v2, 0x6
-    invoke-virtual {v0, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;
-    move-result-object v0
-    invoke-static {v0}, Lcom/gramforge/CommentFilter;->shouldHide(Ljava/lang/String;)Z
-    move-result v0
-    return v0
-
-    :children
-    instance-of v0, p0, Landroid/view/ViewGroup;
-    if-eqz v0, :visible
-    move-object v0, p0
-    check-cast v0, Landroid/view/ViewGroup;
-    invoke-virtual {v0}, Landroid/view/ViewGroup;->getChildCount()I
-    move-result v1
-    const/4 v2, 0x0
-    :loop
-    if-ge v2, v1, :visible
-    invoke-virtual {v0, v2}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
-    move-result-object v3
-    invoke-static {v3}, Lcom/gramforge/CommentViewFilter;->isSpamRow(Landroid/view/View;)Z
-    move-result v4
-    if-eqz v4, :next
-    const/4 v0, 0x1
-    return v0
-    :next
-    add-int/lit8 v2, v2, 0x1
-    goto :loop
-
-    :visible
-    const/4 v0, 0x0
-    return v0
+    const-string v3, "GramForgeCommentFilter"
+    invoke-static {v2}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+    move-result-object v4
+    invoke-static {v3, v4}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+    if-eqz v2, :original
+    return-object v0
+    :original
+    return-object p0
 .end method
 """
+
+MODEL_456_SIGNATURE = ".method public static final A06(LX/0408;LX/0407;LX/0407;LX/040O;LX/041v;LX/043r;LX/043s;LX/043u;LX/03U8;LX/0402;LX/042v;LX/03S5;LX/0OBj;LX/0mgq;ZZ)LX/0OBm;"
+MODEL_456_ANCHOR = (
+    "    iput-object v1, v2, LX/045q;->A0A:Ljava/util/List;\n\n"
+    "    iput-object v9, v2, LX/045q;->A03:LX/0OBi;\n\n"
+    "    move-object/from16 v1, v16\n\n"
+    "    iput-object v1, v2, LX/045q;->A0B:Ljava/util/List;\n\n"
+    "    iput-object v0, v2, LX/045q;->A02:LX/03U8;"
+)
+MODEL_456_HOOK = (
+    "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n"
+    "    move-result-object v1\n\n"
+)
 
 
 def patch_456(root: Path, *, check: bool = False) -> list[str]:
@@ -409,10 +351,10 @@ def patch_456(root: Path, *, check: bool = False) -> list[str]:
         "    invoke-static {v5, v9}, LX/014D;->A0b(Ljava/lang/Object;I)V\n\n"
         "    const/4 v15, 0x1"
     )
-    field = "LX/062s;->A0T:Ljava/lang/String;"
+    field = "LX/062s;->A0P:Ljava/lang/String;"
     if (
         method.count(anchor) != 1
-        or method.count("iget-object v4, v5, " + field) != 1
+        or method.count("iget-object v7, v5, " + field) != 1
         or ".locals 55" not in method
         or "invoke-interface {v0, v1}, LX/1Ghm;->Hv8(I)V" not in method
         or "gramforge_comment_visible" in source
@@ -424,58 +366,55 @@ def patch_456(root: Path, *, check: bool = False) -> list[str]:
     hook = (
         "    move-object/from16 v5, p2\n\n"
         "    invoke-static {v5, v9}, LX/014D;->A0b(Ljava/lang/Object;I)V\n\n"
-        "    iget-object v0, v5, " + field + "\n\n"
-        "    invoke-static {v0}, " + RUNTIME_CLASS + "->shouldHide(Ljava/lang/String;)Z\n\n"
+        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/062s;)Z\n\n"
         "    move-result v0\n\n"
         "    if-eqz v0, :gramforge_comment_visible\n\n"
         "    return-void\n\n"
         "    :gramforge_comment_visible\n\n"
         "    const/4 v15, 0x1"
     )
-    # Reels' comment bottom sheet is a legacy RecyclerView on 456, not the
-    # Compose CommentRow above. Filter visible comment cells by their own
-    # accessibility-described text, preserving composer, likes and navigation.
-    sheet_files = list(root.glob("smali*/X/073s.smali"))
-    if len(sheet_files) != 1:
-        raise PatchMismatch("456 comment bottom sheet fragment moved")
-    sheet_path = sheet_files[0]
-    sheet = sheet_path.read_text()
-    if '__redex_internal_original_name:Ljava/lang/String; = "CommentListBottomsheetFragment"' not in sheet:
-        raise PatchMismatch("456 comment bottom sheet identity changed")
-    sheet_methods = [m.group() for m in METHOD_RE.finditer(sheet)
-                     if m.group().splitlines()[0] ==
-                     ".method public final onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V"]
-    if len(sheet_methods) != 1:
-        raise PatchMismatch("456 comment bottom sheet lifecycle changed")
-    old_sheet_method = sheet_methods[0]
-    sheet_anchor = (
-        "    invoke-super {v0, v2, v1}, LX/0LZs;->onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V\n\n"
-        "    return-void"
-    )
-    if (
-        old_sheet_method.count(sheet_anchor) != 1
-        or "const v0, 0x7f0b2581" not in old_sheet_method
-        or "const v3, 0x7f0b0dac" not in old_sheet_method
-        or ".locals 56" not in old_sheet_method
-        or "CommentViewFilter;->install" in old_sheet_method
-    ):
-        raise PatchMismatch("456 comment bottom sheet view hierarchy changed")
-    view_filter = root / "smali/com/gramforge/CommentViewFilter.smali"
-    if view_filter.exists() or list(root.glob("smali*/com/gramforge/CommentViewFilter.smali")):
-        raise PatchMismatch("456 comment view filter already present")
-    sheet_hook = sheet_anchor.replace(
-        "    return-void",
-        "    invoke-static/range {p1 .. p1}, Lcom/gramforge/CommentViewFilter;->install(Landroid/view/View;)V\n\n"
-        "    return-void",
-    )
+    # Both Compose and Litho consume this flattened presentation state.
+    # The backing repository, non-comment rows and pagination remain untouched.
+    model_files = list(root.glob("smali*/X/03S5.smali"))
+    if len(model_files) != 1:
+        raise PatchMismatch("456 comment presentation model moved")
+    model_path = model_files[0]
+    model_source = model_path.read_text()
+    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
+                     if m.group().splitlines()[0] == MODEL_456_SIGNATURE]
+    if len(model_methods) != 1 or model_methods[0].count(MODEL_456_ANCHOR) != 1:
+        raise PatchMismatch("456 comment presentation list changed")
+    model_method = model_methods[0]
+    list_helper = helper.with_name("CommentListFilter.smali")
+    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
+        raise PatchMismatch("456 comment list filter already applied")
+    display_hooks = [
+        ("062F", "    iget-object v0, v0, LX/045q;->A0A:Ljava/util/List;\n\n    move-object/from16 v52, v0",
+         "    invoke-static {v0}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v0", "    move-object/from16 v52, v0"),
+        ("052K", "    iget-object v4, v10, LX/045q;->A0A:Ljava/util/List;\n\n    invoke-static {v4}, LX/02dF;->A03(Ljava/lang/Iterable;)LX/02dH;",
+         "    invoke-static {v4}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v4", "    invoke-static {v4}, LX/02dF;->A03(Ljava/lang/Iterable;)LX/02dH;"),
+    ]
+    display_updates = []
+    for owner, anchor_text, injection, following in display_hooks:
+        paths = list(root.glob(f"smali*/X/{owner}.smali"))
+        if len(paths) != 1:
+            raise PatchMismatch(f"456 comment display owner {owner} moved")
+        display = paths[0]
+        original = display.read_text()
+        if original.count(anchor_text) != 1:
+            raise PatchMismatch(f"456 comment display list {owner} changed")
+        replacement = anchor_text.replace(following, injection + "\n\n" + following)
+        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
     if not check:
         helper.parent.mkdir(parents=True, exist_ok=True)
         helper.write_text(runtime_smali())
+        list_helper.write_text(LEGACY_LIST_FILTER_SMALI)
+        for display, updated in display_updates:
+            display.write_text(updated)
         path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
-        sheet_path.write_text(sheet.replace(old_sheet_method, old_sheet_method.replace(sheet_anchor, sheet_hook, 1), 1))
-        view_filter.parent.mkdir(parents=True, exist_ok=True)
-        view_filter.write_text(COMMENT_VIEW_FILTER_SMALI)
-    return ["spam templates", "generic reactions", "formulaic comments", "Reels RecyclerView"]
+        model_path.write_text(model_source.replace(model_method,
+            model_method.replace(MODEL_456_ANCHOR, MODEL_456_HOOK + MODEL_456_ANCHOR, 1), 1))
+    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
 
 
 def patch(root: Path, *, check: bool = False) -> list[str]:

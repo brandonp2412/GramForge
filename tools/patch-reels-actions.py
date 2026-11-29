@@ -182,7 +182,7 @@ def verify_null_skipping_builder(root: Path, owner: str, append: str, arg: str) 
 def patch_456(root: Path, *, check: bool = False) -> list[str]:
     """Remove Reels-only Save/Repost factories in Instagram 456.
 
-    FeurStagram 456 dropped the stable Litho render-name markers used by 454,
+    Instagram 456 dropped the stable Litho render-name markers used by 454,
     but still exposes exact Reels UFI component types, resource IDs, and
     null-skipping list-builder calls. Verify all three before editing.
     """

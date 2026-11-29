@@ -60,7 +60,7 @@ handle_update_failure() {
   local errors upstream
   errors="$(grep '^ERROR:' "$LOG_FILE" || true)"
   if [[ -n "$errors" ]]; then
-    upstream="$(awk -F= '$1 == "FEUR_TAG" || $1 == "PATCHES_VERSION" || $1 == "CLI_VERSION" { print }' .update-state 2>/dev/null || true)"
+    upstream="$(awk -F= '$1 == "HUSHGRAM_TAG" || $1 == "CUSTOM_PATCHES_VERSION" || $1 == "CLI_VERSION" { print }' .update-state 2>/dev/null || true)"
     fingerprint="$(printf '%s\n%s\n' "$upstream" "$errors" | sha256sum | awk '{print $1}')"
   else
     fingerprint="$(tail -n 12 "$LOG_FILE" | sha256sum | awk '{print $1}')"
@@ -69,8 +69,8 @@ handle_update_failure() {
   if [[ "$fingerprint" != "$previous" ]]; then
     if [[ "$kind" == patch ]]; then
       title="GramForge patch needs coding work"
-      target="$(awk -F= '$1 == "FEUR_TAG" { print $2 }' .update-state 2>/dev/null || true)"
-      message="FeurStagram ${target:-unknown} could not be patched. Existing installed app unchanged.
+      target="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' .update-state 2>/dev/null || true)"
+      message="HushGram ${target:-unknown} could not be patched. Existing installed app unchanged.
 $(grep '^ERROR:' "$LOG_FILE" | tail -n 8 | head -c 2400)"
     else
       title="GramForge update needs attention"
@@ -154,8 +154,8 @@ fail_adb_install() {
 }
 before_version="$(awk -F= '$1 == "INSTAGRAM_VERSION" { print $2 }' .patched-app-state 2>/dev/null || true)"
 before_profile="$(awk -F= '$1 == "INSTAGRAM_PATCH_PROFILE" { print $2 }' .patched-app-state 2>/dev/null || true)"
-before_release_tag="$(awk -F= '$1 == "FEUR_TAG" { print $2 }' .update-state 2>/dev/null || true)"
-before_patches_tag="$(awk -F= '$1 == "PATCHES_VERSION" { print $2 }' .update-state 2>/dev/null || true)"
+before_release_tag="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' .patched-app-state 2>/dev/null || true)"
+before_patches_tag="$(awk -F= '$1 == "CUSTOM_PATCHES_VERSION" { print $2 }' .patched-app-state 2>/dev/null || true)"
 before_payload=""
 if [[ -n "$before_version" && -f "apk/instagram-patched-$before_version.apk" ]]; then
   before_payload="$(apk_payload_fingerprint "apk/instagram-patched-$before_version.apk")"
@@ -173,11 +173,11 @@ fi
 # Track the last successfully announced release, rather than the last build.
 # Otherwise a failed Matrix send loses its version/profile changelog on retry.
 if [[ ! -f "$NOTIFY_METADATA" && -n "$before_payload" && "$notified" == "payload-v1:$before_payload" ]]; then
-  printf 'INSTAGRAM_VERSION=%s\nINSTAGRAM_PATCH_PROFILE=%s\nFEUR_TAG=%s\nPATCHES_VERSION=%s\n' \
+  printf 'INSTAGRAM_VERSION=%s\nINSTAGRAM_PATCH_PROFILE=%s\nHUSHGRAM_TAG=%s\nCUSTOM_PATCHES_VERSION=%s\n' \
     "$before_version" "$before_profile" "$before_release_tag" "$before_patches_tag" >"$NOTIFY_METADATA"
 fi
-notified_release_tag="$(awk -F= '$1 == "FEUR_TAG" { print $2 }' "$NOTIFY_METADATA" 2>/dev/null || true)"
-notified_patches_tag="$(awk -F= '$1 == "PATCHES_VERSION" { print $2 }' "$NOTIFY_METADATA" 2>/dev/null || true)"
+notified_release_tag="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' "$NOTIFY_METADATA" 2>/dev/null || true)"
+notified_patches_tag="$(awk -F= '$1 == "CUSTOM_PATCHES_VERSION" { print $2 }' "$NOTIFY_METADATA" 2>/dev/null || true)"
 
 if ! ./update-apps.sh >"$LOG_FILE" 2>&1; then
   handle_update_failure patch
@@ -186,8 +186,8 @@ fi
 
 after_version="$(awk -F= '$1 == "INSTAGRAM_VERSION" { print $2 }' .patched-app-state 2>/dev/null || true)"
 after_profile="$(awk -F= '$1 == "INSTAGRAM_PATCH_PROFILE" { print $2 }' .patched-app-state 2>/dev/null || true)"
-after_release_tag="$(awk -F= '$1 == "FEUR_TAG" { print $2 }' .update-state 2>/dev/null || true)"
-after_patches_tag="$(awk -F= '$1 == "PATCHES_VERSION" { print $2 }' .update-state 2>/dev/null || true)"
+after_release_tag="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' .patched-app-state 2>/dev/null || true)"
+after_patches_tag="$(awk -F= '$1 == "CUSTOM_PATCHES_VERSION" { print $2 }' .patched-app-state 2>/dev/null || true)"
 [[ -n "$after_version" ]] || { printf 'Patched Instagram version is missing after update.\n' >&2; exit 1; }
 apk="apk/instagram-patched-$after_version.apk"
 [[ -f "$apk" ]] || { printf 'Expected patched APK not found: %s\n' "$apk" >&2; exit 1; }
@@ -248,7 +248,7 @@ if [[ "$after" != "$notified" ]]; then
     matrix_send "$payload"
   fi
   printf '%s\n' "$after" >"$NOTIFY_STATE"
-  printf 'INSTAGRAM_VERSION=%s\nINSTAGRAM_PATCH_PROFILE=%s\nFEUR_TAG=%s\nPATCHES_VERSION=%s\n' \
+  printf 'INSTAGRAM_VERSION=%s\nINSTAGRAM_PATCH_PROFILE=%s\nHUSHGRAM_TAG=%s\nCUSTOM_PATCHES_VERSION=%s\n' \
     "$after_version" "$after_profile" "$after_release_tag" "$after_patches_tag" >"$NOTIFY_METADATA"
 fi
 

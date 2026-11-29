@@ -23,16 +23,6 @@ class Change:
     source: str
 
 
-# GramForge explicitly strips FeurStagram onboarding, updater and its settings UI.
-# Never announce changes to those removed screens as changes to our APK.
-REMOVED_UPSTREAM_UI = re.compile(
-    r"\b(?:official account|follow (?:the |our )?account|first[- ]run|first launch|"
-    r"onboarding|settings page|settings window|settings screen|update (?:screen|flow|checker|prompt)|"
-    r"in[- ]app updates?|background updater|readme|website|download progress|"
-    r"what.s new card|force dark toggle)\b", re.IGNORECASE,
-)
-
-
 def fetch_release_range(repo: str, current: str, previous: str) -> list[dict]:
     """Get every stable release after previous, inclusive of current, oldest first."""
     if not current or current == previous:
@@ -82,7 +72,7 @@ def clean_markdown(text: str) -> str:
 
 def actual_bullets(release: dict, repo: str) -> list[Change]:
     """Use original release-note bullets, not inferred or template-generated claims."""
-    source = "FeurStagram" if repo == "jean-voila/FeurStagram" else "Morphe"
+    source = "HushGram" if repo == "SysAdminDoc/HushGram" else "GramForge custom patches"
     tag = release["tag_name"]
     url = release.get("html_url") or f"https://github.com/{repo}/releases/tag/{tag}"
     if not url.startswith(f"https://github.com/{repo}/releases/tag/"):
@@ -93,14 +83,7 @@ def actual_bullets(release: dict, repo: str) -> list[Change]:
         if not match:
             continue
         original = match.group(1)
-        # Only the Instagram navigation patch is applied from Morphe's patch bundle.
-        if source == "Morphe" and not re.search(r"\bInstagram(?:\s*[-:]\s*Hide navigation buttons)?\b", original, re.I):
-            continue
-        if source == "Morphe" and not re.search(r"\bnavigation\b|\bnav(?:igation)? bar\b", original, re.I):
-            continue
         text = clean_markdown(original)
-        if source == "FeurStagram" and REMOVED_UPSTREAM_UI.search(text):
-            continue
         if text:
             changes.append(Change(text=text, tag=tag, url=url, source=source))
     return changes
@@ -109,8 +92,8 @@ def actual_bullets(release: dict, repo: str) -> list[Change]:
 def upstream_changes(args: argparse.Namespace) -> list[Change]:
     changes = []
     for repo, current, previous in (
-        ("jean-voila/FeurStagram", args.release_tag, args.previous_release_tag),
-        ("brosssh/morphe-patches", args.patches_tag, args.previous_patches_tag),
+        ("SysAdminDoc/HushGram", args.release_tag, args.previous_release_tag),
+        ("brandonp2412/instagram-patches", args.patches_tag, args.previous_patches_tag),
     ):
         for release in fetch_release_range(repo, current, previous):
             changes.extend(actual_bullets(release, repo))
@@ -135,8 +118,8 @@ def make_payload(args: argparse.Namespace) -> dict[str, str]:
             f"installed on <strong>{html.escape(device)}</strong>.</p>"
         )
         if args.release_tag:
-            plain += f"\nFeurStagram: {args.release_tag}"
-            formatted += f"<p>FeurStagram: {html.escape(args.release_tag)}</p>"
+            plain += f"\nHushGram: {args.release_tag}"
+            formatted += f"<p>HushGram: {html.escape(args.release_tag)}</p>"
     else:
         changes = upstream_changes(args)
         version = args.version

@@ -8,7 +8,7 @@ cp "$repo_dir/cron-update.sh" "$tmp_dir/cron-update.sh"
 mkdir -p "$tmp_dir/lib" "$tmp_dir/bin"
 cp "$repo_dir/lib/config.sh" "$tmp_dir/lib/config.sh"
 cp "$repo_dir/lib/matrix_notification.py" "$tmp_dir/lib/matrix_notification.py"
-printf 'FEUR_TAG=v456-0-0-53-78\nPATCHES_VERSION=v2.8.2\nCLI_VERSION=v2.3.0\n' >"$tmp_dir/.update-state"
+printf 'HUSHGRAM_TAG=v456-0-0-53-78\nCUSTOM_PATCHES_VERSION=v2.8.2\nCLI_VERSION=v2.3.0\n' >"$tmp_dir/.update-state"
 cat >"$tmp_dir/update-apps.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "I: Extracting apk/.gramforge-v456.$RANDOM/decoded..."
@@ -55,7 +55,7 @@ if env "${common[@]}" "$tmp_dir/cron-update.sh"; then
   exit 1
 fi
 grep -Fxq '2' "$tmp_dir/count"
-printf 'FEUR_TAG=v457-0-0-00-00\nPATCHES_VERSION=v2.8.2\nCLI_VERSION=v2.3.0\n' >"$tmp_dir/.update-state"
+printf 'HUSHGRAM_TAG=v457-0-0-00-00\nCUSTOM_PATCHES_VERSION=v2.8.2\nCLI_VERSION=v2.3.0\n' >"$tmp_dir/.update-state"
 if env "${common[@]}" "$tmp_dir/cron-update.sh"; then
   echo "Unexpected updater success" >&2
   exit 1

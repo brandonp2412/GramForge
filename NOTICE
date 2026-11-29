@@ -7,9 +7,10 @@ The GramForge source code in this repository is licensed under GNU GPL v3
 Third-party tools and inputs used by GramForge retain their own licences:
 - Morphe Desktop and Morphe patch bundles: GNU GPL v3.
   https://github.com/MorpheApp/morphe-desktop
-  https://github.com/brosssh/morphe-patches
-- FeurStagram patch/base project: GNU GPL v3.
+  https://github.com/SysAdminDoc/HushGram
+- Historical dependencies: FeurStagram and brosssh Morphe patches (GPL v3).
   https://github.com/jean-voila/FeurStagram
+  https://github.com/brosssh/morphe-patches
 - Apktool and APKEditor: Apache License 2.0.
   https://github.com/iBotPeaches/Apktool
   https://github.com/REAndroid/APKEditor

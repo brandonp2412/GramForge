@@ -108,7 +108,7 @@ class CommentFilterTest(unittest.TestCase):
     invoke-static {v5, v9}, LX/014D;->A0b(Ljava/lang/Object;I)V
 
     const/4 v15, 0x1
-    iget-object v4, v5, LX/062s;->A0T:Ljava/lang/String;
+    iget-object v7, v5, LX/062s;->A0P:Ljava/lang/String;
     return-void
 .end method
 """)
@@ -125,18 +125,32 @@ class CommentFilterTest(unittest.TestCase):
     return-void
 .end method
 """)
+        model = row.with_name("03S5.smali")
+        model.write_text(".class public final LX/03S5;\n.super Ljava/lang/Object;\n" +
+            PATCH["MODEL_456_SIGNATURE"] + "\n    .locals 69\n" +
+            PATCH["MODEL_456_ANCHOR"] + "\n    return-object v2\n.end method\n")
+        row.with_name("062F.smali").write_text(
+            "    iget-object v0, v0, LX/045q;->A0A:Ljava/util/List;\n\n"
+            "    move-object/from16 v52, v0")
+        row.with_name("052K.smali").write_text(
+            "    iget-object v4, v10, LX/045q;->A0A:Ljava/util/List;\n\n"
+            "    invoke-static {v4}, LX/02dF;->A03(Ljava/lang/Iterable;)LX/02dH;")
         self.assertEqual(len(PATCH["patch"](self.root, check=True)), 4)
-        self.assertFalse((self.root / "smali/com/gramforge/CommentViewFilter.smali").exists())
+        self.assertFalse(list(self.root.glob("smali*/com/gramforge/CommentListFilter.smali")))
         labels = PATCH["patch"](self.root)
-        self.assertIn("Reels RecyclerView", labels)
-        self.assertIn("Lcom/gramforge/CommentViewFilter;->install(Landroid/view/View;)V",
-                      sheet.read_text())
-        helper = (self.root / "smali/com/gramforge/CommentViewFilter.smali").read_text()
-        self.assertIn("0x7f0b3e69", helper)
-        self.assertIn('const-string v1, " said "', helper)
+        self.assertIn("Litho presentation list", labels)
+        self.assertIn(PATCH["MODEL_456_HOOK"] + PATCH["MODEL_456_ANCHOR"], model.read_text())
+        for owner in ("062F", "052K"):
+            self.assertIn("CommentListFilter;->filter", row.with_name(owner + ".smali").read_text())
+        helper = next(self.root.glob("smali*/com/gramforge/CommentListFilter.smali")).read_text()
+        self.assertIn("instance-of v4, v3, LX/062s;", helper)
+        self.assertIn("LX/062s;->A0P:Ljava/lang/String;", helper)
+        self.assertIn("LX/062s;->A0U:Ljava/lang/String;", helper)
+        self.assertNotIn("LX/062s;->A0T:Ljava/lang/String;", helper)
         self.assertIn("Lcom/gramforge/CommentFilter;->shouldHide", helper)
-        self.assertIn("ViewTreeObserver$OnGlobalLayoutListener", helper)
-        self.assertIn("Lcom/gramforge/CommentFilter;->shouldHide", row.read_text())
+        self.assertIn("return-object p0", helper)
+        self.assertNotIn("CommentViewFilter", sheet.read_text())
+        self.assertIn("Lcom/gramforge/CommentListFilter;->shouldHideRow", row.read_text())
 
     def test_formulaic_comments_are_hidden(self) -> None:
         matching = [

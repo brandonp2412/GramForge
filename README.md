@@ -1,17 +1,18 @@
 # GramForge
 
-Builds signed, customized Instagram APKs from FeurStagram using Morphe.
+Builds signed, customized Instagram APKs from verified stock Instagram using [HushGram](https://github.com/SysAdminDoc/HushGram) and Morphe.
 
 - Blocks ads and hides the Home tab.
 - Suppresses suggested accounts in the feed, profile carousel and follow requests.
 - Removes Reels Save/Repost buttons and their counts.
 - Replaces organic Reels’ More button with immediate **Not interested** (sponsored Reels keep More).
 - Suppresses notification prompts, hides the Message Requests link in Direct inbox navigation and the separate visible Requests header beside Messages, and customizes the launcher icon.
+- Hides comments by a Reel’s author.
 - Filters formulaic comments and replies (generic reactions, boilerplate praise, engagement bait and scams) on device. May hide genuine but unoriginal comments.
 
 ## Build
 
-Requires Bash, Java, `curl`, `jq`, `flock`, `unzip`, `rg`, and `APKEditor.jar` in the repository root.
+Requires Bash, Java, Python 3, `curl`, `jq`, `flock`, `unzip`, `rg`, Android SDK build-tools, and `APKEditor.jar` in the repository root.
 
 ```bash
 mkdir -p ~/.config/gramforge
@@ -20,7 +21,7 @@ chmod 600 ~/.config/gramforge/config.env
 ./update-apps.sh
 ```
 
-Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository. Configure navigation with the `HIDE_*` options. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
+Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Place the verified Instagram 456.0.0.53.78 (386214574) stock XAPK at `~/.cache/gramforge/stock/instagram-stock.xapk` (or set `GRAMFORGE_STOCK_XAPK`). The updater verifies the archive digest, every split certificate, the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
 
 ## Automatic updates
 
@@ -30,4 +31,4 @@ For private ADB delivery, set `GRAMFORGE_ADB_SERIAL`, `GRAMFORGE_ADB_EXPECTED_MO
 
 Keep keys, tokens, device identifiers, and host-specific settings in the local configuration—never in Git.
 
-GramForge downloads [instagram-patches](https://github.com/brandonp2412/instagram-patches/releases/latest) separately from the navigation bundle. Both follow recommendations and notification prompt suppression are applied by that released Morphe bundle.
+GramForge downloads [instagram-patches](https://github.com/brandonp2412/instagram-patches/releases/latest) separately from HushGram. HushGram supplies recommendations filtering and navigation; the custom bundle supplies notification prompt suppression and Reel author-comment filtering. Local patches preserve the remaining GramForge features. A new stock version requires explicit compatibility validation; unsupported releases fail closed.

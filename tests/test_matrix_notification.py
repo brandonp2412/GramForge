@@ -12,8 +12,8 @@ spec = importlib.util.spec_from_file_location("matrix_notification", MODULE_PATH
 notification = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(notification)
 
-FEUR = "jean-voila/FeurStagram"
-MORPHE = "brosssh/morphe-patches"
+HUSH = "SysAdminDoc/HushGram"
+CUSTOM = "brandonp2412/instagram-patches"
 
 
 def release(repo, tag, body):
@@ -32,29 +32,27 @@ class MatrixNotificationTests(unittest.TestCase):
         return argparse.Namespace(**values)
 
     def test_exact_upstream_bullets_and_source_hyperlinks(self):
-        real = release(FEUR, "v450-0-0-50-77", """## Changes
+        real = release(HUSH, "v450-0-0-50-77", """## Changes
 - **Fixed shared post deep links** so profiles open reliably.
-- Added FeurStagram onboarding and an official account card.
+- Added HushGram settings.
 - **Improved ad filtering in stories.**
 """)
-        morphe = release(MORPHE, "v2.8.2", """- **Instagram - Hide navigation buttons:** Fix hiding Search
-- **park4night:** Updated support
-- **Instagram:** Fix suggested stories
+        morphe = release(CUSTOM, "v2.8.2", """- **Instagram:** Fix Reel author filtering
 """)
         def releases(repo, new, old):
-            return [real] if repo == FEUR else [morphe]
+            return [real] if repo == HUSH else [morphe]
         with patch.object(notification, "fetch_release_range", side_effect=releases):
             msg = notification.make_payload(self.options())
         self.assertIn("• Fixed shared post deep links so profiles open reliably.", msg["body"])
         self.assertIn("• Improved ad filtering in stories.", msg["body"])
-        self.assertIn("Instagram - Hide navigation buttons: Fix hiding Search", msg["body"])
-        self.assertNotIn("onboarding", msg["body"])
+        self.assertIn("Instagram: Fix Reel author filtering", msg["body"])
+        self.assertIn("Added HushGram settings.", msg["body"])
         self.assertNotIn("park4night", msg["body"])
         self.assertNotIn("suggested stories", msg["body"])
-        self.assertNotIn("🛡️ FeurStagram ad filtering retained", msg["body"])
+        self.assertNotIn("🛡️ HushGram ad filtering retained", msg["body"])
         self.assertNotIn("🔧 GramForge patch profile", msg["body"])
-        self.assertIn('href="https://github.com/jean-voila/FeurStagram/releases/tag/v450-0-0-50-77"', msg["formatted_body"])
-        self.assertIn('href="https://github.com/brosssh/morphe-patches/releases/tag/v2.8.2"', msg["formatted_body"])
+        self.assertIn('href="https://github.com/SysAdminDoc/HushGram/releases/tag/v450-0-0-50-77"', msg["formatted_body"])
+        self.assertIn('href="https://github.com/brandonp2412/instagram-patches/releases/tag/v2.8.2"', msg["formatted_body"])
         self.assertIn('href="https://apks.test/a.apk?x=1&amp;download=true"', msg["formatted_body"])
         self.assertIn('>Download APK</a>', msg["formatted_body"])
 
@@ -71,24 +69,24 @@ class MatrixNotificationTests(unittest.TestCase):
         self.assertEqual(fetch.call_count, 2)
 
     def test_multiple_versions_between_previous_and_current(self):
-        newer = release(FEUR, "v450-0-0-50-77", "- Fixed ad blocking after Instagram 450 update.")
-        middle = release(FEUR, "v446-0-0-49-77", "- Fixed deep link routing.")
-        previous = release(FEUR, "v445-0-0-45-83", "- Old change must not repeat.")
+        newer = release(HUSH, "v450-0-0-50-77", "- Fixed ad blocking after Instagram 450 update.")
+        middle = release(HUSH, "v446-0-0-49-77", "- Fixed deep link routing.")
+        previous = release(HUSH, "v445-0-0-45-83", "- Old change must not repeat.")
         with patch.object(notification, "urllib") as api:
             api.request.Request.side_effect = lambda url, **kwargs: url
             response = api.request.urlopen.return_value.__enter__.return_value
             response.read.return_value = b''
             with patch.object(notification.json, "load", return_value=[newer, middle, previous]):
-                releases = notification.fetch_release_range(FEUR, "v450-0-0-50-77", "v445-0-0-45-83")
+                releases = notification.fetch_release_range(HUSH, "v450-0-0-50-77", "v445-0-0-45-83")
         self.assertEqual([r["tag_name"] for r in releases], ["v446-0-0-49-77", "v450-0-0-50-77"])
-        self.assertNotIn("Old change", " ".join(c.text for r in releases for c in notification.actual_bullets(r, FEUR)))
+        self.assertNotIn("Old change", " ".join(c.text for r in releases for c in notification.actual_bullets(r, HUSH)))
 
     def test_missing_old_tag_raises_instead_of_claiming_complete_changelog(self):
-        current = release(FEUR, "v450-0-0-50-77", "- Real fix")
+        current = release(HUSH, "v450-0-0-50-77", "- Real fix")
         with patch.object(notification.urllib.request, "urlopen") as opening:
             with patch.object(notification.json, "load", return_value=[current]):
                 with self.assertRaises(notification.ChangelogUnavailable):
-                    notification.fetch_release_range(FEUR, "v450-0-0-50-77", "v446-0-0-49-77")
+                    notification.fetch_release_range(HUSH, "v450-0-0-50-77", "v446-0-0-49-77")
 
     def test_changelog_fetch_failure_blocks_message(self):
         with patch.object(notification, "fetch_release_range", side_effect=notification.ChangelogUnavailable("rate limited")):
@@ -106,7 +104,7 @@ class MatrixNotificationTests(unittest.TestCase):
             ))
         self.assertIn("GramForge patch installed", msg["body"])
         self.assertIn("Instagram 456.0.0.53.78 installed on Samsung <S25>.", msg["body"])
-        self.assertIn("FeurStagram: v456-0-0-53-78", msg["body"])
+        self.assertIn("HushGram: v456-0-0-53-78", msg["body"])
         self.assertIn("Samsung &lt;S25&gt;", msg["formatted_body"])
         self.assertNotIn("Download APK", msg["body"])
 
