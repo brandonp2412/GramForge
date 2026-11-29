@@ -17,7 +17,7 @@ REPOS = {
 # The upstream receipt covers standard installs, not the optional clone patch.
 REQUIRED = {
     "HushGram settings", "Hide ads", "Hide paid partnership Reels",
-    "Group Instagram's notifications", "Open reel links on that reel", "Hide New message button and suggestions",
+    "Group Instagram's notifications", "Open reel links on that reel", "Hide New message button and suggestions", "Hide Instants",
     "Hide suggested accounts in DMs", "Hide suggested accounts in Reels",
     "Hide suggested people on profiles", "Hide suggested posts",
     "Hide the Reels tab", "Start on x86 devices", "Remove build expired popup",

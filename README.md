@@ -6,6 +6,7 @@ Builds signed, customized Instagram APKs from verified stock Instagram using [Hu
 - Suppresses suggested accounts in the feed, profile carousel and follow requests.
 - Removes Reels Save/Repost buttons and their counts.
 - Replaces organic Reels’ More button with immediate **Not interested** (sponsored Reels keep More).
+- Hides Instants in the Direct inbox by default (reversible in HushGram settings > Messages).
 - Suppresses notification prompts, hides the Message Requests link in Direct inbox navigation and the separate visible Requests header beside Messages, and customizes the launcher icon.
 - Hides comments by a Reel’s author.
 - Filters formulaic comments and replies (generic reactions, boilerplate praise, engagement bait and scams) on device. May hide genuine but unoriginal comments.

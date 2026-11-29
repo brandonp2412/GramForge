@@ -72,7 +72,7 @@ python3 tools/patch-launcher-icon.py "$work/stock-decoded" assets/rotta-launcher
 python3 tools/normalize-apk.py "$work/custom.apk" "$work/custom-normalized.apk"
 # Only include the features required for GramForge; no unrelated HushGram modifications.
 cp -L "$cli_jar" "$work/morphe-cli.jar"
-patches=("HushGram settings" "Restore trust on re-signed builds" "Hide ads" "Hide paid partnership Reels" "Group Instagram's notifications" "Open reel links on that reel" "Hide New message button and suggestions" "Hide suggested accounts in DMs" "Hide suggested accounts in Reels" "Hide suggested people on profiles" "Hide suggested posts" "Hide the Reels tab" "Start on x86 devices" "Remove build expired popup")
+patches=("HushGram settings" "Restore trust on re-signed builds" "Hide ads" "Hide paid partnership Reels" "Group Instagram's notifications" "Open reel links on that reel" "Hide New message button and suggestions" "Hide Instants" "Hide suggested accounts in DMs" "Hide suggested accounts in Reels" "Hide suggested people on profiles" "Hide suggested posts" "Hide the Reels tab" "Start on x86 devices" "Remove build expired popup")
 args=()
 if [[ "$mode" == qa ]]; then
   clone_args=(-e "Install next to Instagram" -O packageName=com.instagram.android.gramforgehushqa -O appName=GramForge-Hush-QA)

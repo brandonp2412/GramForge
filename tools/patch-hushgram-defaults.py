@@ -17,6 +17,7 @@ DEFAULTS = {
     "hushgram_hide_follow_list_suggestions": True,
     "hushgram_hide_reels_suggestions": True,
     "hushgram_hide_inbox_suggestions": True,
+    "hushgram_hide_instants": True,
     "hushgram_hide_new_message_suggestions": True,
     "hushgram_open_reel_links_first": True,
 }

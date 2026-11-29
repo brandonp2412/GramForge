@@ -65,3 +65,11 @@ def test_never_mute_direct_channel():
 def test_missing_muted_constructor_fails_closed():
     with pytest.raises(ValueError):
         rewrite(fixture(), {}, "MESSAGES", ("ig_likes",))
+
+
+def test_instants_hidden_by_default():
+    key = "hushgram_hide_instants"
+    assert MODULE["DEFAULTS"][key] is True
+    source = fixture().replace("hushgram_hide_home_tab", key)
+    result = rewrite(source, {key: MODULE["DEFAULTS"][key]})
+    assert f'const-string v3, "{key}"\n    invoke-direct {{v2, v3, v4, v7}}' in result
