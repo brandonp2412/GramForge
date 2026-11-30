@@ -10,7 +10,7 @@ import zipfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-STOCK_SHA = "9258c4300623d8be1abf55e4f58061e9c622733ced66e162bd036a3a0302ee5c"
+STOCK_SHA = "9b87c21a70725ba18f7c932ce09c2ff0c4cf4701015c48b4a052d577b8844b4c"
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -24,13 +24,13 @@ def setup(tmp_path):
     stock = tmp_path / "stock.xapk"
     stock.write_bytes(b"test stock")
     releases = tmp_path / "releases"
-    manifest = {"target": {"version": "456.0.0.53.78", "build": "386214574"}, "assets": {}}
+    manifest = {"target": {"version": "457.0.0.55.73", "build": "386314341"}, "assets": {}}
     for role in ("hushgram", "custom", "cli"):
         folder = releases / role
         folder.mkdir(parents=True)
         data = role.encode()
         (folder / "bundle.jar").write_bytes(data)
-        manifest["assets"][role] = {"name": "bundle.jar", "sha256": digest(data), "tag": "v1.0.0"}
+        manifest["assets"][role] = {"name": "bundle.jar", "sha256": digest(data), "tag": "v2.0.2"}
     (releases / "release.json").write_text(json.dumps(manifest))
     update = repo / "update-apps.sh"
     # Only replace the test fixture's stock fingerprint, leaving the actual pipeline intact.
@@ -68,7 +68,7 @@ def run_update(repo, env):
 
 def test_atomic_promotion_and_no_repeat(setup):
     repo, env, _ = setup
-    out = repo / "apk/instagram-patched-456.0.0.53.78.apk"
+    out = repo / "apk/instagram-patched-457.0.0.55.73.apk"
     out.parent.mkdir()
     out.write_bytes(b"old production")
     (repo / ".patched-app-state").write_text("INSTAGRAM_PATCH_PROFILE=old\n")
@@ -82,7 +82,7 @@ def test_bad_asset_and_build_failure_preserve_existing(setup):
     repo, env, releases = setup
     assert run_update(repo, env).returncode == 0
     state = (repo / ".patched-app-state").read_bytes()
-    out = repo / "apk/instagram-patched-456.0.0.53.78.apk"
+    out = repo / "apk/instagram-patched-457.0.0.55.73.apk"
     original = out.read_bytes()
     asset = releases / "custom/bundle.jar"
     asset.write_bytes(b"tampered")
@@ -107,5 +107,19 @@ def test_concurrent_updates_only_build_once(setup):
 def test_reject_stock_digest_mismatch(setup):
     repo, env, _ = setup
     Path(env["GRAMFORGE_STOCK_XAPK"]).write_bytes(b"not the stock APK")
+    assert run_update(repo, env).returncode != 0
+    assert not (repo / ".test-build-count").exists()
+
+def test_reject_stale_custom_release_and_wrong_build(setup):
+    repo, env, releases = setup
+    manifest_path = releases / "release.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["assets"]["custom"]["tag"] = "v2.0.1"
+    manifest_path.write_text(json.dumps(manifest))
+    assert run_update(repo, env).returncode != 0
+    assert not (repo / ".test-build-count").exists()
+    manifest["assets"]["custom"]["tag"] = "v2.0.2"
+    manifest["target"]["build"] = "386214574"
+    manifest_path.write_text(json.dumps(manifest))
     assert run_update(repo, env).returncode != 0
     assert not (repo / ".test-build-count").exists()

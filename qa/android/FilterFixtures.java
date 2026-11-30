@@ -25,6 +25,8 @@ public final class FilterFixtures extends Instrumentation {
     private final ArrayList<String> results = new ArrayList<>();
     private ClassLoader loader;
     private int failed;
+    private boolean v457;
+    private String nativeType(String oldType, String newType) { return v457 ? newType : oldType; }
 
     interface Check { void run() throws Exception; }
 
@@ -36,6 +38,7 @@ public final class FilterFixtures extends Instrumentation {
             Context target = getTargetContext();
             check(QA.equals(target.getPackageName()), "wrong target");
             loader = target.getClassLoader();
+            v457 = target.getPackageManager().getPackageInfo(QA, 0).versionName.startsWith("457.");
             if (!Boolean.TRUE.equals(call(SHARED + "Utils", "settingsReady", new Class<?>[]{}))) {
                 android.content.Intent launch = target.getPackageManager().getLaunchIntentForPackage(QA);
                 check(launch != null, "QA launch intent missing");
@@ -228,7 +231,7 @@ public final class FilterFixtures extends Instrumentation {
     }
 
     private Object commentModel(String metadata, String body, String translation, boolean translated) throws Exception {
-        Class<?> model = cls("X.062s");
+        Class<?> model = cls(nativeType("X.062s", "X.0DfA"));
         java.lang.reflect.Constructor<?> constructor = Arrays.stream(model.getDeclaredConstructors())
                 .filter(c -> c.getParameterCount() > 35).findFirst().orElseThrow(IllegalStateException::new);
         Class<?>[] types = constructor.getParameterTypes();
@@ -243,7 +246,7 @@ public final class FilterFixtures extends Instrumentation {
         args[25] = metadata; // A0T is metadata, not displayed text
         args[26] = body;     // A0P original body
         args[27] = translation; // A0U translated body
-        if (translated) args[8] = cls("X.0405").getField("A05").get(null);
+        if (translated) args[8] = cls(nativeType("X.0405", "X.0Cwx")).getField("A05").get(null);
         constructor.setAccessible(true);
         Object row = constructor.newInstance(args);
         check(java.util.Objects.equals(model.getField("A0P").get(row), body), "wrong model body");
@@ -270,7 +273,7 @@ public final class FilterFixtures extends Instrumentation {
     private Object synthetic(String name) throws Exception {
         // Allocate only local synthetic fixture objects, never session/account objects.
         Class<?> type = cls(name);
-        check(name.equals("X.03U8") || name.equals("com.instagram.user.model.User"), "unsupported fixture type");
+        check(name.equals(nativeType("X.03U8", "X.0Cvj")) || name.equals("com.instagram.user.model.User"), "unsupported fixture type");
         Class<?> unsafe = Class.forName("sun.misc.Unsafe");
         for (java.lang.reflect.Field field : unsafe.getDeclaredFields()) {
             if (field.getType() == unsafe && java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
@@ -283,12 +286,12 @@ public final class FilterFixtures extends Instrumentation {
     }
 
     private void nativeReels() throws Exception {
-        Class<?> item = cls("X.04Dh");
-        Class<?> kind = cls("X.08GF");
-        Class<?> source = cls("X.05SW");
+        Class<?> item = cls(nativeType("X.04Dh", "X.075A"));
+        Class<?> kind = cls(nativeType("X.08GF", "X.05ZE"));
+        Class<?> source = cls(nativeType("X.05SW", "X.07CW"));
         Class<?> media = cls("com.instagram.feed.media.Media");
         Object seed = source.getDeclaredConstructor(kind, media, String.class)
-                .newInstance(kind.getField("A0j").get(null), null, null);
+                .newInstance(kind.getField(nativeType("A0j", "A0k")).get(null), null, null);
         Object suggested = item.getDeclaredConstructor(source, media).newInstance(seed, null);
         Object organic = item.getDeclaredConstructor().newInstance();
         java.lang.reflect.Field f = item.getField("A0e");
@@ -302,30 +305,32 @@ public final class FilterFixtures extends Instrumentation {
 
     private void notificationPrompts() throws Exception {
         Class<?> session = cls("com.instagram.common.session.UserSession");
-        check(Boolean.FALSE.equals(call("X.0D9I", "A00", new Class<?>[]{Context.class, session, String.class}, null, null, "direct_inbox")), "inbox prompt enabled");
-        check(Boolean.FALSE.equals(call("X.0D9I", "A00", new Class<?>[]{Context.class, session, String.class}, null, null, "notification_feed")), "activity prompt enabled");
-        call("X.0D9t", "A00", new Class<?>[]{android.app.Activity.class, android.view.View.class, session, Integer.class}, null, null, null, null);
-        Class<?> surface = cls("X.05xR");
-        check(Boolean.FALSE.equals(call("X.05xR", "A00", new Class<?>[]{cls("X.02mo"), session, surface}, null, null, null)), "reachability surface enabled");
+        check(Boolean.FALSE.equals(call(nativeType("X.0D9I", "X.02o6"), "A00", new Class<?>[]{Context.class, session, String.class}, null, null, "direct_inbox")), "inbox prompt enabled");
+        check(Boolean.FALSE.equals(call(nativeType("X.0D9I", "X.02o6"), "A00", new Class<?>[]{Context.class, session, String.class}, null, null, "notification_feed")), "activity prompt enabled");
+        call(nativeType("X.0D9t", "X.02p0"), "A00", new Class<?>[]{android.app.Activity.class, android.view.View.class, session, Integer.class}, null, null, null, null);
+        Class<?> surface = cls(nativeType("X.05xR", "X.04Jk"));
+        check(Boolean.FALSE.equals(call(nativeType("X.05xR", "X.04Jk"), "A00", new Class<?>[]{cls(nativeType("X.02mo", "X.02mg")), session, surface}, null, null, null)), "reachability surface enabled");
         Method gate = surface.getDeclaredMethod("A01", session);
         for (Object value : surface.getEnumConstants()) check(Boolean.FALSE.equals(gate.invoke(value, (Object)null)), "surface prompt enabled");
     }
 
     private Object userModel(String id) throws Exception {
         Object user = synthetic("com.instagram.user.model.User");
-        Class<?> data = cls("X.02dz");
+        Class<?> data = cls(nativeType("X.02dz", "X.02dr"));
         Object record = data.getDeclaredConstructor(String.class).newInstance(id);
-        data.getField("A7t").set(record, id);
+        // 457 stores the immutable ID directly in its constructor.
+        if (!v457) data.getField("A7t").set(record, id);
+        check(id.equals(data.getField(nativeType("A7t", "A82")).get(record)), "fixture record ID mismatch");
         java.lang.reflect.Field field = user.getClass().getDeclaredField("A08");
         field.setAccessible(true);
         field.set(user, record);
-        check(id.equals(user.getClass().getMethod("A7M").invoke(user)), "fixture user ID mismatch");
+        check(id.equals(user.getClass().getMethod(nativeType("A7M", "A6m")).invoke(user)), "fixture user ID mismatch");
         return user;
     }
 
     private void nativeAuthor() throws Exception {
         Object author = userModel("10001"), other = userModel("10002");
-        Object media = synthetic("X.03U8");
+        Object media = synthetic(nativeType("X.03U8", "X.0Cvj"));
         Class<?> product = cls("com.instagram.model.mediatype.ProductType");
         media.getClass().getField("A08").set(media, product.getField("A07").get(null));
         media.getClass().getField("A0A").set(media, author);
@@ -337,7 +342,7 @@ public final class FilterFixtures extends Instrumentation {
         field.set(theirs, other);
         Object control = new Object();
         List<Object> input = Arrays.asList(mine, theirs, control);
-        Method method = cls("X.03S5").getDeclaredMethod("filterReelAuthorComments", media.getClass(), List.class);
+        Method method = cls(nativeType("X.03S5", "com.instagram.comments.mvvm.viewmodel.CommentListViewModel")).getDeclaredMethod("filterReelAuthorComments", media.getClass(), List.class);
         method.setAccessible(true);
         check(Arrays.asList(theirs, control).equals(method.invoke(null, media, input)), "native author adapter failed");
         check(input.size() == 3, "source rows mutated");
@@ -363,7 +368,7 @@ public final class FilterFixtures extends Instrumentation {
 
     private void adInjector() throws Exception {
         check(Boolean.TRUE.equals(saved(setting("HIDE_ADS"))), "ad filter disabled");
-        check(Boolean.FALSE.equals(call("X.06rM", "A02", new Class<?>[]{cls("X.06rM"), cls("X.04Ci"), cls("X.04zp")}, null, null, null)),
+        check(Boolean.FALSE.equals(call(nativeType("X.06rM", "X.06jF"), "A02", new Class<?>[]{cls(nativeType("X.06rM", "X.06jF")), cls(nativeType("X.04Ci", "X.04Ib")), cls(nativeType("X.04zp", "X.05a3"))}, null, null, null)),
                 "native ad injector did not return false");
     }
 
@@ -401,7 +406,7 @@ public final class FilterFixtures extends Instrumentation {
     }
 
     private void author() throws Exception {
-        Class<?> type = cls("X.03S5");
+        Class<?> type = cls(nativeType("X.03S5", "com.instagram.comments.mvvm.viewmodel.CommentListViewModel"));
         Method helper = null;
         for (Method m : type.getDeclaredMethods()) if (m.getName().equals("filterReelAuthorComments")) helper = m;
         check(helper != null, "author-comment adapter missing");

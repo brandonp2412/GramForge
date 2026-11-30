@@ -33,8 +33,12 @@ case "$1" in
     printf 'device\n'
     ;;
   shell)
-    [[ "$2" == getprop && "$3" == ro.product.model ]] || exit 92
-    printf '%s\n' "${MOCK_ADB_MODEL:-Mock Android Device}"
+    case "$2 $3" in
+      'getprop ro.product.model') printf '%s\n' "${MOCK_ADB_MODEL:-Mock Android Device}" ;;
+      'dumpsys power') printf '  mWakefulness=%s\n' "${MOCK_ADB_WAKEFULNESS:-Dozing}" ;;
+      'dumpsys window') printf '    mScreenOnFully=%s\n' "${MOCK_ADB_SCREEN_ON:-false}" ;;
+      *) exit 92 ;;
+    esac
     ;;
   install)
     [[ "$2" == -r && -f "$3" ]] || exit 93
@@ -68,6 +72,8 @@ run_cron() {
     MOCK_MATRIX_ARGUMENTS="$tmp_dir/matrix-arguments" \
     MOCK_MATRIX_FAIL="$tmp_dir/fail-matrix" \
     MOCK_ADB_MODEL="${MOCK_ADB_MODEL:-Mock Android Device}" \
+    MOCK_ADB_WAKEFULNESS="${MOCK_ADB_WAKEFULNESS:-Dozing}" \
+    MOCK_ADB_SCREEN_ON="${MOCK_ADB_SCREEN_ON:-false}" \
     MATRIX_HOMESERVER=https://matrix.example.test \
     MATRIX_ROOM_ID='!room:example.test' \
     MATRIX_ACCESS_TOKEN=dummy \
@@ -137,3 +143,15 @@ with zipfile.ZipFile(sys.argv[1], 'w') as apk:
 PY
 MOCK_ADB_MODEL='Wrong Device' run_cron && exit 1
 [[ "$(wc -l < "$tmp_dir/install-calls")" -eq 3 ]]
+
+
+# Active or unknown device state must defer without advancing any checkpoint.
+state="$(< "$tmp_dir/.cron-adb-install-state")"
+MOCK_ADB_WAKEFULNESS=Awake MOCK_ADB_SCREEN_ON=true run_cron
+MOCK_ADB_WAKEFULNESS=Unknown run_cron
+MOCK_ADB_SCREEN_ON=true run_cron
+[[ "$(< "$tmp_dir/.cron-adb-install-state")" == "$state" ]]
+[[ "$(wc -l < "$tmp_dir/install-calls")" -eq 3 ]]
+run_cron
+[[ "$(wc -l < "$tmp_dir/install-calls")" -eq 4 ]]
+[[ "$(< "$tmp_dir/.cron-adb-install-state")" != "$state" ]]

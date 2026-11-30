@@ -62,3 +62,26 @@ if env "${common[@]}" "$tmp_dir/cron-update.sh"; then
 fi
 grep -Fxq '3' "$tmp_dir/count"
 [[ "$fingerprint_before" != "$(<"$tmp_dir/.cron-failure-state")" ]]
+
+# Discovery fails before .update-state can be promoted. Never report the old tag.
+cat >"$tmp_dir/update-apps.sh" <<'EOF'
+#!/usr/bin/env bash
+echo 'GRAMFORGE_CANDIDATE_HUSHGRAM=v0.0.23'
+echo 'ERROR: Release discovery: stock is incompatible'
+echo 'ERROR: HushGram release discovery or verification failed.'
+exit 1
+EOF
+if env "${common[@]}" "$tmp_dir/cron-update.sh"; then exit 1; fi
+grep -Fxq '4' "$tmp_dir/count"
+tail -n 1 "$tmp_dir/curl-args" | grep -Fq 'HushGram v0.0.23 could not be verified'
+tail -n 1 "$tmp_dir/curl-args" | grep -Fq 'stock is incompatible'
+if env "${common[@]}" "$tmp_dir/cron-update.sh"; then exit 1; fi
+grep -Fxq '4' "$tmp_dir/count"
+sed -i 's/v0.0.23/v0.0.24/' "$tmp_dir/update-apps.sh"
+if env "${common[@]}" "$tmp_dir/cron-update.sh"; then exit 1; fi
+grep -Fxq '5' "$tmp_dir/count"
+# No release was discovered (e.g. network failure): do not guess from stale state.
+sed -i '/GRAMFORGE_CANDIDATE_HUSHGRAM=/d' "$tmp_dir/update-apps.sh"
+if env "${common[@]}" "$tmp_dir/cron-update.sh"; then exit 1; fi
+grep -Fxq '6' "$tmp_dir/count"
+tail -n 1 "$tmp_dir/curl-args" | grep -Fq 'HushGram unknown could not be verified'

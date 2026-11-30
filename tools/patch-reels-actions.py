@@ -253,7 +253,85 @@ def patch_456(root: Path, *, check: bool = False) -> list[str]:
     return ["Save", "Repost", "Save count", "Repost count"]
 
 
+
+def patch_457(root: Path, *, check: bool = False) -> list[str]:
+    """Remove Reels-only Save/Repost factories in Instagram 457.
+
+    Instagram 457 dropped the stable Litho render-name markers used by 454,
+    but still exposes exact Reels UFI component types, resource IDs, and
+    null-skipping list-builder calls. Verify all three before editing.
+    """
+    owners = list(root.glob("smali*/X/01F1.smali"))
+    if len(owners) != 1:
+        raise PatchMismatch("expected one 457 Reels action owner")
+    path = owners[0]
+    source = path.read_text()
+    if ".class public final LX/01F1;" not in source or '"clips_ufi_more_button_component"' not in source:
+        raise PatchMismatch("Instagram 457 Reels action rail changed")
+    original = {}
+    signatures = {
+        "Repost": ("A0K", "(LX/0N57;LX/0Nai;JJZ)LX/021m;", "new-instance v1, LX/021m;"),
+        "Repost count": ("A0B", "(LX/0N57;JJ)LX/00pN;", "const v17, 0x7f0b3610"),
+        "Save": ("A0L", "(LX/0N57;JJ)LX/01H6;", "new-instance v1, LX/01H6;"),
+        "Save count": ("A0C", "(LX/0N57;JJ)LX/00pN;", 'const-string v12, "save_count"'),
+    }
+    for label, (name, descriptor, marker) in signatures.items():
+        blocks = [
+            match.group() for match in METHOD_RE.finditer(source)
+            if match.group().splitlines()[0] == f".method private final {name}{descriptor}"
+        ]
+        if len(blocks) != 1 or blocks[0].count(marker) != 1:
+            raise PatchMismatch(f"Instagram 457 {label} factory changed")
+        original[label] = blocks[0]
+    if "const v18, 0x7f0b38ec" not in original["Save count"]:
+        raise PatchMismatch("Instagram 457 Save count resource changed")
+    ufi = [
+        block.group() for block in METHOD_RE.finditer(source)
+        if block.group().splitlines()[0] == ".method public final A0p(LX/01Ny;)LX/07e1;"
+    ]
+    if len(ufi) != 1:
+        raise PatchMismatch("Instagram 457 Reels UFI builder changed")
+    calls = ufi[0]
+    # Both icon/count pairs must be adjacent children of the same Reels builder.
+    # The builder must skip null children; never delete unrelated feed buttons.
+    for left, right in (("Repost", "Repost count"), ("Save", "Save count")):
+        l_name, l_descriptor, _ = signatures[left]
+        r_name, r_descriptor, _ = signatures[right]
+        pattern = (
+            r"invoke-direct(?:/range)? \{[^\n]+\}, LX/01F1;->"
+            + re.escape(l_name + l_descriptor)
+            + r"\s+move-result-object v\d+"
+            + r"\s+invoke-virtual \{v\d+, v\d+\}, LX/00pj;->A00\(LX/07e1;\)V"
+            + r"(?:(?!LX/01F1;->A0[A-Z]\().){0,160}"
+            + r"invoke-direct(?:/range)? \{[^\n]+\}, LX/01F1;->"
+            + re.escape(r_name + r_descriptor)
+            + r"\s+move-result-object v\d+"
+            + r"\s+invoke-virtual \{v\d+, v\d+\}, LX/00pj;->A00\(LX/07e1;\)V"
+        )
+        if not re.search(pattern, calls, re.S):
+            raise PatchMismatch(f"Instagram 457 Reels {left}/count placement changed")
+    verify_null_skipping_builder(root, "LX/00pj;", "A00", "LX/07e1;")
+    if not check:
+        patched = source
+        for label, original_method in original.items():
+            header = original_method.splitlines()[0]
+            replacement = (
+                f"{header}\n"
+                "    .locals 1\n\n"
+                "    const/4 v0, 0x0\n\n"
+                "    return-object v0\n.end method"
+            )
+            if patched.count(original_method) != 1:
+                raise PatchMismatch(f"ambiguous 457 {label} replacement")
+            patched = patched.replace(original_method, replacement, 1)
+        path.write_text(patched)
+    return ["Save", "Repost", "Save count", "Repost count"]
+
+
 def patch(root: Path, *, check: bool = False) -> list[str]:
+    candidates = list(root.glob("smali*/X/01F1.smali"))
+    if len(candidates) == 1 and '"clips_ufi_more_button_component"' in candidates[0].read_text():
+        return patch_457(root, check=check)
     if not root.is_dir():
         raise PatchMismatch(f"decoded APK directory not found: {root}")
     if list(root.glob("smali*/X/0FAp.smali")):

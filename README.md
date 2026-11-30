@@ -22,14 +22,14 @@ chmod 600 ~/.config/gramforge/config.env
 ./update-apps.sh
 ```
 
-Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Place the verified Instagram 456.0.0.53.78 (386214574) stock XAPK at `~/.cache/gramforge/stock/instagram-stock.xapk` (or set `GRAMFORGE_STOCK_XAPK`). The updater verifies the archive digest, every split certificate, the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
+Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Place the verified Instagram 457.0.0.55.73 (386314341) stock XAPK at `~/.cache/gramforge/stock/instagram-stock.xapk` (or set `GRAMFORGE_STOCK_XAPK`). The updater verifies the archive digest, every split certificate, the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
 
 ## Automatic updates
 
 `./cron-update.sh` can publish changed APKs (`APK_PUBLIC_DIR`, `APK_PUBLIC_URL`) and send Matrix notifications with source-linked changelogs (`MATRIX_*`).
 
-For private ADB delivery, set `GRAMFORGE_ADB_SERIAL`, `GRAMFORGE_ADB_EXPECTED_MODEL`, and `GRAMFORGE_ADB_ONLY=true`. Installs preserve app data and retry if the device is unavailable.
+For private ADB delivery, set `GRAMFORGE_ADB_SERIAL`, `GRAMFORGE_ADB_EXPECTED_MODEL`, and `GRAMFORGE_ADB_ONLY=true`. Installs preserve app data and retry if the device is unavailable or active; delivery requires a confirmed screen-off, asleep/dozing state.
 
 Keep keys, tokens, device identifiers, and host-specific settings in the local configuration—never in Git.
 
-GramForge downloads [instagram-patches](https://github.com/brandonp2412/instagram-patches/releases/latest) separately from HushGram. HushGram supplies recommendations filtering and navigation; the custom bundle supplies notification prompt suppression and Reel author-comment filtering. Local patches preserve the remaining GramForge features. A new stock version requires explicit compatibility validation; unsupported releases fail closed.
+GramForge downloads [instagram-patches](https://github.com/brandonp2412/instagram-patches/releases/latest) separately from HushGram. HushGram supplies recommendations filtering and navigation; the custom bundle supplies notification prompt suppression and Reel author-comment filtering. Local patches preserve the remaining GramForge features. A new stock version requires explicit compatibility validation; unsupported releases fail closed with the candidate release and supported stock versions in the error. GramForge selects a digest-verified stable Morphe desktop CLI by its embedded patcher version, not its desktop release tag (checking the ten most recent releases if latest differs).

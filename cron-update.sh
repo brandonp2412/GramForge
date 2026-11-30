@@ -57,10 +57,17 @@ handle_update_failure() {
   local kind="${1:-update}" fingerprint previous message payload title target
   # Avoid duplicate alerts for the same incompatibility when APKtool's
   # temporary paths and timing information change between retry attempts.
-  local errors upstream
+  local errors upstream candidate discovery_failed=false
+  candidate="$(sed -nE 's/^GRAMFORGE_CANDIDATE_HUSHGRAM=(v[0-9]+(\.[0-9]+)+)$/\1/p' "$LOG_FILE" | tail -n 1)"
+  if grep -Fxq 'ERROR: HushGram release discovery or verification failed.' "$LOG_FILE"; then
+    discovery_failed=true
+  fi
   errors="$(grep '^ERROR:' "$LOG_FILE" || true)"
   if [[ -n "$errors" ]]; then
     upstream="$(awk -F= '$1 == "HUSHGRAM_TAG" || $1 == "CUSTOM_PATCHES_VERSION" || $1 == "CLI_VERSION" { print }' .update-state 2>/dev/null || true)"
+    if [[ "$discovery_failed" == true ]]; then
+      upstream="HUSHGRAM_CANDIDATE=${candidate:-unknown}"
+    fi
     fingerprint="$(printf '%s\n%s\n' "$upstream" "$errors" | sha256sum | awk '{print $1}')"
   else
     fingerprint="$(tail -n 12 "$LOG_FILE" | sha256sum | awk '{print $1}')"
@@ -69,9 +76,16 @@ handle_update_failure() {
   if [[ "$fingerprint" != "$previous" ]]; then
     if [[ "$kind" == patch ]]; then
       title="GramForge patch needs coding work"
-      target="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' .update-state 2>/dev/null || true)"
-      message="HushGram ${target:-unknown} could not be patched. Existing installed app unchanged.
+      if [[ "$discovery_failed" == true ]]; then
+        title="GramForge release needs attention"
+        target="${candidate:-unknown}"
+        message="HushGram $target could not be verified. Existing installed app unchanged.
 $(grep '^ERROR:' "$LOG_FILE" | tail -n 8 | head -c 2400)"
+      else
+        target="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' .update-state 2>/dev/null || true)"
+        message="HushGram ${target:-unknown} could not be patched. Existing installed app unchanged.
+$(grep '^ERROR:' "$LOG_FILE" | tail -n 8 | head -c 2400)"
+      fi
     else
       title="GramForge update needs attention"
       message="$(tail -n 8 "$LOG_FILE" | head -c 3000)"
@@ -212,6 +226,15 @@ if [[ -n "$adb_serial" ]]; then
     fi
     model="$(timeout 15s adb -s "$adb_serial" shell getprop ro.product.model 2>/dev/null | tr -d '\r' || true)"
     [[ "$model" == "$adb_expected_model" ]] || fail_adb_install 'ADB install failed: configured target is offline or its model does not match.'
+    # Do not replace an app while the user might be interacting with the device.
+    # Unknown device state also defers; preserve the install checkpoint for retry.
+    power="$(timeout 10s adb -s "$adb_serial" shell dumpsys power 2>/dev/null || true)"
+    window="$(timeout 10s adb -s "$adb_serial" shell dumpsys window 2>/dev/null || true)"
+    if ! grep -Eq '^[[:space:]]*mWakefulness=(Asleep|Dozing)[[:space:]]*$' <<< "$power" ||
+       ! grep -Fq 'mScreenOnFully=false' <<< "$window"; then
+      printf '%s\n' 'ADB install deferred: device is active or idle state is unknown.' >> "$LOG_FILE"
+      exit 0
+    fi
     timeout 240s adb -s "$adb_serial" install -r "$apk" >/dev/null 2>&1 ||
       fail_adb_install 'ADB install failed: check connection, storage, or signing certificate.'
     install_state_tmp="$(mktemp "${ADB_INSTALL_STATE}.XXXXXX")"

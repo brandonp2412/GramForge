@@ -2,11 +2,15 @@
 """Discover and stage HushGram releases; never install or modify production state."""
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import tempfile
+import sys
+import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 REPOS = {
@@ -23,8 +27,9 @@ REQUIRED = {
     "Hide the Reels tab", "Start on x86 devices", "Remove build expired popup",
     "Restore trust on re-signed builds",
 }
-VERSION = "456.0.0.53.78"
-BUILD = "386214574"
+VERSION = "457.0.0.55.73"
+BUILD = "386314341"
+MIN_CUSTOM_VERSION = (2, 0, 2)  # first released bundle with the 457 native ports
 
 def get_json(url):
     request = urllib.request.Request(url, headers={"User-Agent": "GramForge/1", "Accept": "application/json"})
@@ -67,7 +72,16 @@ def validate_receipt(receipt, bundle, version=VERSION, build=BUILD):
         raise ValueError("Release receipt does not match the bundle asset")
     targets = [x for x in receipt["targets"] if x["source"]["package"] == "com.instagram.android" and x["source"]["versionName"] == version and str(x["source"]["versionCode"]) == build and not x["source"].get("forced", False)]
     if len(targets) != 1:
-        raise ValueError(f"Upstream has no unique validated target for {version} ({build})")
+        supported = sorted({
+            f"{x['source']['versionName']} ({x['source']['versionCode']})"
+            for x in receipt["targets"]
+            if x["source"]["package"] == "com.instagram.android" and not x["source"].get("forced", False)
+        })
+        raise ValueError(
+            f"HushGram {bundle['tag']} does not uniquely validate pinned Instagram {version} ({build}); "
+            f"upstream validated targets: {', '.join(supported) or 'none'}. "
+            "New stock and local patch compatibility validation are required."
+        )
     applied = {x["name"] for x in targets[0]["patches"] if x.get("applied") is True}
     missing = REQUIRED - applied
     if missing:
@@ -84,18 +98,72 @@ def atomic_write(path, data):
     finally:
         Path(temp).unlink(missing_ok=True)
 
-def discover(get=get_json, fetch=fetch_bytes):
+def cached_asset(out, role, asset, fetch):
+    dest = out / role / asset["name"]
+    if dest.is_file() and dest.stat().st_size == asset["size"]:
+        data = dest.read_bytes()
+        if len(data) == asset["size"] and hashlib.sha256(data).hexdigest() == asset["sha256"]:
+            return data
+    data = verified_bytes(asset, fetch)
+    atomic_write(dest, data)
+    return data
+
+
+def embedded_patcher_version(data):
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as jar:
+            metadata = jar.read("app/morphe/patcher/version.properties").decode("ascii")
+    except (zipfile.BadZipFile, KeyError, UnicodeError) as exc:
+        raise ValueError("Verified Morphe CLI lacks readable embedded patcher metadata") from exc
+    matches = re.findall(r"(?m)^version=([0-9]+(?:\.[0-9]+)+)\r?$", metadata)
+    if len(matches) != 1:
+        raise ValueError("Verified Morphe CLI has ambiguous embedded patcher version")
+    return matches[0]
+
+
+def select_cli(required, get, load):
+    repo, suffix = REPOS["cli"]
+    api = f"https://api.github.com/repos/{repo}/releases"
+    latest = get(f"{api}/latest")
+    seen = set()
+    observed = []
+    def match(release):
+        tag = release.get("tag_name")
+        if tag in seen or release.get("draft") or release.get("prerelease"):
+            return None
+        seen.add(tag)
+        asset = select_asset(release, repo, suffix)
+        version = embedded_patcher_version(load("cli", asset))
+        observed.append(f"{tag}: {version}")
+        return asset if version == required else None
+    selected = match(latest)
+    if selected:
+        return selected
+    for release in get(f"{api}?per_page=10"):
+        selected = match(release)
+        if selected:
+            return selected
+    raise ValueError(f"No recent stable Morphe CLI embeds required patcher {required}; checked {', '.join(observed)}")
+
+
+def discover(get=get_json, fetch=fetch_bytes, report_candidate=lambda tag: None, load=None):
+    if load is None:
+        load = lambda role, asset: verified_bytes(asset, fetch)
     assets = {}
-    releases = {}
-    for role, (repo, suffix) in REPOS.items():
-        release = get(f"https://api.github.com/repos/{repo}/releases/latest")
-        releases[role] = release
-        assets[role] = select_asset(release, repo, suffix)
-    receipt_asset = select_asset(releases["hushgram"], REPOS["hushgram"][0], f"release-receipt-{assets['hushgram']['tag'][1:]}.json")
+    repo, suffix = REPOS["hushgram"]
+    release = get(f"https://api.github.com/repos/{repo}/releases/latest")
+    tag = release.get("tag_name", "")
+    if isinstance(tag, str) and re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+", tag):
+        report_candidate(tag)
+    assets["hushgram"] = select_asset(release, repo, suffix)
+    receipt_asset = select_asset(release, repo, f"release-receipt-{assets['hushgram']['tag'][1:]}.json")
     receipt = json.loads(verified_bytes(receipt_asset, fetch))
     target = validate_receipt(receipt, assets["hushgram"])
-    if assets["cli"]["tag"][1:] != target["patcher_version"]:
-        raise ValueError("Latest CLI does not match the HushGram receipt's tested patcher version")
+    repo, suffix = REPOS["custom"]
+    assets["custom"] = select_asset(get(f"https://api.github.com/repos/{repo}/releases/latest"), repo, suffix)
+    if tuple(map(int, assets["custom"]["tag"][1:].split("."))) < MIN_CUSTOM_VERSION:
+        raise ValueError(f"Custom patch bundle {assets['custom']['tag']} predates validated Instagram {VERSION} support")
+    assets["cli"] = select_cli(target["patcher_version"], get, load)
     return {"schema": 1, "status": "discovered-not-approved", "assets": assets, "target": target, "receipt": receipt_asset}
 
 def stage(out, manifest, download=False, fetch=fetch_bytes):
@@ -118,8 +186,15 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     if out == repo or repo in out.parents:
         parser.error("staging directory must be outside the repository")
-    manifest = discover()
-    stage(out, manifest, args.download)
+    try:
+        manifest = discover(
+            report_candidate=lambda tag: print(f"GRAMFORGE_CANDIDATE_HUSHGRAM={tag}", file=sys.stderr, flush=True),
+            load=(lambda role, asset: cached_asset(out, role, asset, fetch_bytes)) if args.download else None,
+        )
+        stage(out, manifest, args.download)
+    except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError) as exc:
+        print(f"ERROR: Release discovery: {exc}", file=sys.stderr)
+        return 1
     print(json.dumps(manifest, indent=2))
     return 0
 

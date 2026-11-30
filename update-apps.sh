@@ -16,9 +16,14 @@ if [[ "${GRAMFORGE_SKIP_UPDATE_CHECK:-false}" != true ]]; then
 fi
 manifest="$GRAMFORGE_RELEASE_DIR/release.json"
 [[ -s "$manifest" && -f "$stock" ]] || die "Verified release manifest or stock XAPK missing."
-echo "9258c4300623d8be1abf55e4f58061e9c622733ced66e162bd036a3a0302ee5c  $stock" | sha256sum -c --status || die "Stock XAPK digest mismatch."
+echo "9b87c21a70725ba18f7c932ce09c2ff0c4cf4701015c48b4a052d577b8844b4c  $stock" | sha256sum -c --status || die "Stock XAPK digest mismatch."
 version="$(jq -er '.target.version' "$manifest")"
-[[ "$version" == 456.0.0.53.78 ]] || die "Stock compatibility is not validated for $version."
+[[ "$version" == 457.0.0.55.73 ]] || die "Stock compatibility is not validated for $version."
+[[ "$(jq -er '.target.build' "$manifest")" == 386314341 ]] || die "Stock build compatibility is not validated."
+custom_tag="$(jq -er '.assets.custom.tag' "$manifest")"
+[[ "$custom_tag" =~ ^v[0-9]+([.][0-9]+)+$ ]] || die "Invalid custom patch bundle tag."
+[[ "$(printf '%s\n' v2.0.2 "$custom_tag" | sort -V | head -n 1)" == v2.0.2 ]] ||
+  die "Custom patch bundle predates validated Instagram 457 support."
 for role in hushgram custom cli; do
   name="$(jq -er --arg role "$role" '.assets[$role].name' "$manifest")"
   digest="$(jq -er --arg role "$role" '.assets[$role].sha256' "$manifest")"

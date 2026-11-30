@@ -318,7 +318,113 @@ def patch_456(root: Path, *, check: bool = False) -> list[str]:
     return ["one-tap organic Not interested", "eye-off icon and label", "sponsored More unchanged"]
 
 
+
+def patch_457(root: Path, *, check: bool = False) -> list[str]:
+    """Turn organic Instagram 457 Reels More into one-tap Not interested.
+
+    Reuse the native organic More sheet, then press its real Not interested
+    option when the UI appears. This retains Instagram's media-specific
+    handler and avoids dispatching an option against a stale reel.
+    Sponsored media continue to use the original More button.
+    """
+    reels_path = only_path(root, "01F1")
+    callback_path = only_path(root, "0E3I")
+    reels = reels_path.read_text()
+    callback = callback_path.read_text()
+    if ".class public final LX/01F1;" not in reels:
+        raise PatchMismatch("457 Reels component changed")
+    owner = only_method(
+        reels,
+        "A0F(LX/0N57;LX/01F1;Ljava/lang/Integer;Ljava/lang/String;"
+        "Lkotlin/jvm/functions/Function1;JJZZ)LX/04Pb;",
+    )
+    drawable = """    const v0, 0x7f08118f
+
+    if-eqz v2, :cond_6
+
+    const v0, 0x7f08118c
+
+    :cond_6"""
+    accessibility = """    const v0, 0x7f135ba6
+
+    invoke-static {v9, v0}, LX/01x4;->A0O(LX/0eum;I)Ljava/lang/String;
+
+    move-result-object v0"""
+    if (
+        owner.count(drawable) != 1
+        or owner.count(accessibility) != 1
+        or owner.count("iget-object v12, v8, LX/01F1;->A04:LX/0MrB;") != 1
+        or owner.count("move-result-object v5") != 1
+        or ":gramforge_ad_more" in owner
+    ):
+        raise PatchMismatch("457 Reels More drawable/accessibility contract changed")
+    icon = drawable + """
+    iget-boolean v4, v7, LX/075A;->A19:Z
+    if-nez v4, :gramforge_ad_more
+    const v0, 0x7f080f7a
+    :gramforge_ad_more"""
+    accessible = accessibility + """
+    iget-boolean v4, v7, LX/075A;->A19:Z
+    if-nez v4, :gramforge_ad_more_label
+    const-string v0, "Not interested"
+    :gramforge_ad_more_label"""
+    native = only_method(
+        callback, "A05(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+    )
+    anchor = """    iget-object v0, v2, LX/01F1;->A04:LX/0MrB;
+
+    invoke-interface {v0}, LX/0MrB;->CXq()LX/075A;
+
+    move-result-object v2
+
+    invoke-interface {v0}, LX/0MrB;->CXs()LX/0Ddj;
+
+    move-result-object v1
+
+    invoke-virtual {p1}, LX/00oB;->A00()Landroid/view/View;
+
+    move-result-object v0
+
+    invoke-virtual {p0, v0, v2, v1}, LX/0Cfu;->A01(Landroid/view/View;LX/075A;LX/0Ddj;)V"""
+    if (
+        native.count(anchor) != 1
+        or native.count("check-cast v2, LX/01F1;") != 1
+        or ".locals 3" not in native
+        or "const v0, 0x3c00c" not in native
+    ):
+        raise PatchMismatch("457 organic Reels More action changed")
+    hook = anchor + """
+    # Only organic Reels automatically select the native Not interested row.
+    iget-boolean v1, v2, LX/075A;->A19:Z
+    if-nez v1, :gramforge_original_more
+    invoke-static {v0}, Lcom/gramforge/NotInterestedTapper;->schedule(Landroid/view/View;)V
+    :gramforge_original_more"""
+
+    assets = Path(__file__).resolve().parents[1] / "assets/smali/not-interested"
+    helper_names = ("NotInterestedTapper.smali", "NotInterestedTapper$1.smali")
+    for name in helper_names:
+        helper = assets / name
+        if not helper.is_file() or f"Lcom/gramforge/{name[:-6]};" not in helper.read_text():
+            raise PatchMismatch(f"verified 457 native tap helper missing: {name}")
+        if list(root.glob(f"smali*/com/gramforge/{name}")):
+            raise PatchMismatch(f"native tap helper already present: {name}")
+    target = root / reels_path.relative_to(root).parts[0] / "com/gramforge"
+    if not check:
+        patched_owner = owner.replace(drawable, icon, 1).replace(
+            accessibility, accessible, 1
+        )
+        reels_path.write_text(reels.replace(owner, patched_owner, 1))
+        callback_path.write_text(callback.replace(native, native.replace(anchor, hook, 1), 1))
+        target.mkdir(parents=True, exist_ok=True)
+        for name in helper_names:
+            (target / name).write_bytes((assets / name).read_bytes())
+    return ["one-tap organic Not interested", "eye-off icon and label", "sponsored More unchanged"]
+
+
 def patch(root: Path, *, check: bool = False) -> list[str]:
+    candidates = list(root.glob("smali*/X/01F1.smali"))
+    if len(candidates) == 1 and '"clips_ufi_more_button_component"' in candidates[0].read_text():
+        return patch_457(root, check=check)
     if list(root.glob("smali*/X/0FAp.smali")):
         return patch_456(root, check=check)
     if list(root.glob("smali*/X/0Bhj.smali")):
