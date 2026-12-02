@@ -34,7 +34,7 @@
         }
     .end annotation
 
-    .line 25
+    .line 26
     iput-object p1, p0, Lcom/gramforge/NotInterestedTapper$1;->val$origin:Landroid/view/View;
 
     iput-object p2, p0, Lcom/gramforge/NotInterestedTapper$1;->val$handler:Landroid/os/Handler;
@@ -47,9 +47,9 @@
 
 # virtual methods
 .method public run()V
-    .locals 3
+    .locals 4
 
-    .line 29
+    .line 30
     const-string v0, "GramForge"
 
     :try_start_0
@@ -61,21 +61,16 @@
 
     if-eqz v1, :cond_0
 
-    .line 30
+    .line 31
     const-string v1, "Native Not interested chosen"
 
     invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-    :try_end_0
-    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 31
+    .line 32
     return-void
 
-    .line 36
+    .line 34
     :cond_0
-    nop
-
-    .line 37
     iget v1, p0, Lcom/gramforge/NotInterestedTapper$1;->tries:I
 
     add-int/lit8 v1, v1, 0x1
@@ -84,35 +79,53 @@
 
     const/16 v2, 0xf
 
-    if-ge v1, v2, :cond_1
+    if-ge v1, v2, :cond_2
 
-    iget-object v0, p0, Lcom/gramforge/NotInterestedTapper$1;->val$handler:Landroid/os/Handler;
+    .line 36
+    iget-object v1, p0, Lcom/gramforge/NotInterestedTapper$1;->val$handler:Landroid/os/Handler;
 
-    const-wide/16 v1, 0x8c
+    iget-object v2, p0, Lcom/gramforge/NotInterestedTapper$1;->val$origin:Landroid/view/View;
 
-    invoke-virtual {v0, p0, v1, v2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+    invoke-static {v2}, Lcom/gramforge/NotInterestedTapper;->access$100(Landroid/view/View;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_1
+
+    const-wide/16 v2, 0x1a4
 
     goto :goto_0
 
-    .line 38
     :cond_1
+    const-wide/16 v2, 0x8c
+
+    :goto_0
+    invoke-virtual {v1, p0, v2, v3}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+
+    goto :goto_1
+
+    .line 38
+    :cond_2
     const-string v1, "Not interested menu not found"
 
     invoke-static {v0, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 39
-    :goto_0
-    return-void
+    .line 42
+    :goto_1
+    goto :goto_2
 
-    .line 33
+    .line 40
     :catch_0
     move-exception v1
 
-    .line 34
+    .line 41
     const-string v2, "Not interested menu lookup failed"
 
     invoke-static {v0, v2, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    .line 35
+    .line 43
+    :goto_2
     return-void
 .end method

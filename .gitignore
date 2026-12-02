@@ -41,3 +41,4 @@ __pycache__/
 
 # Local Serena language-server and session metadata
 .serena/
+/AGENTS.md

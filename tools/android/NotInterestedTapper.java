@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.Window;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 import java.lang.reflect.Method;
 import java.util.List;
@@ -30,12 +31,15 @@ public final class NotInterestedTapper {
                         Log.i(TAG, "Native Not interested chosen");
                         return;
                     }
+                    if (++tries < 15) {
+                        // RecyclerView needs time to attach the newly visible rows.
+                        handler.postDelayed(this, scrollActionSheet(origin) ? 420L : 140L);
+                    } else {
+                        Log.w(TAG, "Not interested menu not found");
+                    }
                 } catch (Exception error) {
                     Log.w(TAG, "Not interested menu lookup failed", error);
-                    return;
                 }
-                if (++tries < 15) handler.postDelayed(this, 140L);
-                else Log.w(TAG, "Not interested menu not found");
             }
         });
     }
@@ -64,11 +68,31 @@ public final class NotInterestedTapper {
     private static boolean tap(View origin) {
         Activity activity = activityOf(origin.getContext());
         if (activity == null) return false;
+        View sheet = actionSheet(activity);
+        if (sheet != null) return scanView(sheet, 0);
         Object manager = call(activity, "getSupportFragmentManager");
         if (scanManager(manager, 0)) return true;
         // Some Instagram sheets use an inline overlay in the Activity window.
         Window window = activity.getWindow();
         return window != null && scanView(window.getDecorView(), 0);
+    }
+
+    private static View actionSheet(Activity activity) {
+        String packageName = activity.getPackageName();
+        int id = activity.getResources().getIdentifier("action_sheet_container", "id", packageName);
+        View sheet = id == 0 ? null : activity.findViewById(id);
+        return sheet != null && sheet.isShown() ? sheet : null;
+    }
+
+    private static boolean scrollActionSheet(View origin) {
+        Activity activity = activityOf(origin.getContext());
+        if (activity == null) return false;
+        View sheet = actionSheet(activity);
+        if (sheet == null) return false;
+        int id = activity.getResources().getIdentifier("recycler_view", "id", activity.getPackageName());
+        View list = id == 0 ? null : sheet.findViewById(id);
+        return list != null && list.isShown() && list.canScrollVertically(1)
+                && list.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null);
     }
 
     private static boolean scanManager(Object manager, int depth) {
@@ -95,8 +119,7 @@ public final class NotInterestedTapper {
             if (text != null && TARGET.equalsIgnoreCase(text.toString().trim())) {
                 View target = view;
                 for (int i=0; i<5 && target!=null; ++i) {
-                    if (target.isClickable() && target.isEnabled()) {
-                        target.performClick();
+                    if (target.isClickable() && target.isEnabled() && target.performClick()) {
                         return true;
                     }
                     ViewParent parent = target.getParent();
