@@ -120,3 +120,19 @@ def test_discovery_rejects_unreleased_457_custom_port():
         return receipt_data if url.endswith(".json") else b"fixture"
     with pytest.raises(ValueError, match="predates validated Instagram"):
         m["discover"](get=get, fetch=fetch)
+
+
+def test_cli_search_paginates_past_prereleases():
+    latest, latest_data = cli_fixture("v2.5.0", "2.7.0")
+    older, older_data = cli_fixture("v2.4.0", "2.6.0")
+    prereleases = [release(tag=f"v2.5.0-dev.{i}", prerelease=True) for i in range(99)]
+    def get(url):
+        if url.endswith("/latest"):
+            return latest
+        if url.endswith("page=1"):
+            return [latest, *prereleases]
+        assert url.endswith("page=2")
+        return [older]
+    def load(role, asset):
+        return {"v2.5.0": latest_data, "v2.4.0": older_data}[asset["tag"]]
+    assert m["select_cli"]("2.6.0", get, load)["tag"] == "v2.4.0"

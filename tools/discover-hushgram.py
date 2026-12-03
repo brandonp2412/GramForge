@@ -139,10 +139,20 @@ def select_cli(required, get, load):
     selected = match(latest)
     if selected:
         return selected
-    for release in get(f"{api}?per_page=10"):
-        selected = match(release)
-        if selected:
-            return selected
+    # GitHub includes prereleases in this listing; count stable candidates,
+    # not raw entries, and paginate past development release bursts.
+    page = 1
+    while len(observed) < 10:
+        releases = get(f"{api}?per_page=100&page={page}")
+        for release in releases:
+            selected = match(release)
+            if selected:
+                return selected
+            if len(observed) >= 10:
+                break
+        if len(releases) < 100:
+            break
+        page += 1
     raise ValueError(f"No recent stable Morphe CLI embeds required patcher {required}; checked {', '.join(observed)}")
 
 
