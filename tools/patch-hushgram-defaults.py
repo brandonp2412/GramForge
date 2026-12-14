@@ -33,6 +33,8 @@ MUTED_CHANNELS = (
     "ig_first_posts_and_stories", "ig_comment_likes", "ig_live_videos",
     "ig_highlights", "ig_shopping_drops", "ig_view_counts", "ig_direct_video_chat",
 )
+DEBUG_KEY = "morphe_debug"
+WRITES = r'(?m)^\s+(?:move(?:-result)?(?:-object)?(?:/\S+)?|const(?:-\S+)?|sget(?:-\S+)?|iget(?:-\S+)?|new-instance|new-array|aget(?:-\S+)?)\s+'
 NAV = dict(home="home", reels="reels", direct="messages", search="search", profile="profile", create="create")
 
 def rewrite(source: str, defaults: dict[str, bool], start_tab: str = "HOME", muted_channels: tuple[str, ...] = ()) -> str:
@@ -86,11 +88,40 @@ def rewrite(source: str, defaults: dict[str, bool], start_tab: str = "HOME", mut
         raise ValueError("Start tab initializer changed")
     return source[:match.start()] + body + source[match.end():]
 
+def set_debug_logging(source: str, enabled: bool) -> str:
+    """Set the shared Debug logging default. Off unless a build opts in."""
+    pattern = r"(?ms)^\.method static constructor <clinit>\(\)V.*?^\.end method"
+    matches = list(re.finditer(pattern, source))
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one BaseSettings initializer")
+    match = matches[0]
+    body = match.group()
+    ctor = (r'(?m)^    const-string (v\d+), "' + DEBUG_KEY + r'"\n\s*'
+            r'(    invoke-direct \{v\d+, \1, (v\d+)\}, ' + re.escape(SETTING)
+            + r'-><init>\(Ljava/lang/String;Ljava/lang/Boolean;\)V\n)')
+    hits = list(re.finditer(ctor, body))
+    if len(hits) != 1:
+        raise ValueError(f"Unexpected constructor for {DEBUG_KEY}: {len(hits)} matches")
+    hit = hits[0]
+    reg = hit[3]
+    stock = f"sget-object {reg}, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;"
+    prefix = body[:hit.start()]
+    pos = prefix.rfind(stock)
+    if pos < 0 or re.search(WRITES + reg + r'(?:,|$)', prefix[pos + len(stock):]):
+        raise ValueError(f"Expected {DEBUG_KEY} to default to FALSE")
+    if not enabled:
+        return source
+    # Box TRUE for this one constructor, then put FALSE back for later readers.
+    on = f"sget-object {reg}, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;"
+    body = body[:hit.start(2)] + f"    {on}\n\n" + hit[2] + f"\n    {stock}\n" + body[hit.end(2):]
+    return source[:match.start()] + body + source[match.end():]
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("decoded", type=Path)
     for key in NAV:
         parser.add_argument("--hide-" + key, choices=["true", "false"], default="true" if key == "home" else "false")
+    parser.add_argument("--debug-logging", choices=["true", "false"], default="false")
     args = parser.parse_args()
     defaults = DEFAULTS | {f"hushgram_hide_{value}_tab": getattr(args, "hide_" + key) == "true" for key, value in NAV.items()}
     start_tab = "HOME"
@@ -107,6 +138,11 @@ def main():
         raise SystemExit("Expected exactly one HushGram Settings class")
     path = paths[0]
     path.write_text(rewrite(path.read_text(), defaults, start_tab, MUTED_CHANNELS))
+    base = list(args.decoded.glob("smali*/app/hushgram/extension/shared/settings/BaseSettings.smali"))
+    if len(base) != 1:
+        raise SystemExit("Expected exactly one HushGram BaseSettings class")
+    base[0].write_text(set_debug_logging(base[0].read_text(), args.debug_logging == "true"))
+    print(f"Debug logging default: {args.debug_logging}")
     print(f"Start tab: {start_tab}"); print("Verified HushGram defaults:", ", ".join(f"{k}={str(v).lower()}" for k, v in defaults.items()))
 
 if __name__ == "__main__":

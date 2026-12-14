@@ -8,6 +8,8 @@ mode="${GRAMFORGE_BUILD_MODE:-production}"
 [[ "$mode" == production || "$mode" == qa ]] || exit 2
 if [[ "$mode" == production ]]; then source lib/config.sh; fi
 : "${HIDE_HOME:=true}" "${HIDE_REELS:=false}" "${HIDE_DIRECT:=false}" "${HIDE_SEARCH:=false}" "${HIDE_PROFILE:=false}" "${HIDE_CREATE:=false}"
+: "${GRAMFORGE_DEBUG_LOGGING:=false}"
+[[ "$GRAMFORGE_DEBUG_LOGGING" == true || "$GRAMFORGE_DEBUG_LOGGING" == false ]] || { echo "GRAMFORGE_DEBUG_LOGGING must be true or false" >&2; exit 2; }
 [[ $# -eq 2 ]] || { echo "Usage: $0 <official-stock.xapk> <candidate-output-directory>" >&2; exit 2; }
 stock="$(realpath "$1")"
 mkdir -p "$2"
@@ -100,7 +102,7 @@ jq -e --argjson expected "$expected" '
   and (["PATCHING","REBUILDING","SIGNING"] - [.stepResults[].step] | length == 0)
 ' "$out/patch-report.json"
 "$java_bin" -jar "$apktool" d -f -p "$work/framework" -o "$work/hush-decoded" "$work/hush.apk"
-python3 tools/patch-hushgram-defaults.py "$work/hush-decoded" --hide-home "$HIDE_HOME" --hide-reels "$HIDE_REELS" --hide-direct "$HIDE_DIRECT" --hide-search "$HIDE_SEARCH" --hide-profile "$HIDE_PROFILE" --hide-create "$HIDE_CREATE"
+python3 tools/patch-hushgram-defaults.py "$work/hush-decoded" --hide-home "$HIDE_HOME" --hide-reels "$HIDE_REELS" --hide-direct "$HIDE_DIRECT" --hide-search "$HIDE_SEARCH" --hide-profile "$HIDE_PROFILE" --hide-create "$HIDE_CREATE" --debug-logging "$GRAMFORGE_DEBUG_LOGGING"
 "$java_bin" -jar "$apktool" b -p "$work/framework" "$work/hush-decoded" -o "$work/final-unsigned.apk"
 python3 tools/normalize-apk.py "$work/final-unsigned.apk" "$work/final-normalized.apk"
 # Production never uses the QA key, and QA never reads production credentials.

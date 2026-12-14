@@ -73,3 +73,51 @@ def test_instants_hidden_by_default():
     source = fixture().replace("hushgram_hide_home_tab", key)
     result = rewrite(source, {key: MODULE["DEFAULTS"][key]})
     assert f'const-string v3, "{key}"\n    invoke-direct {{v2, v3, v4, v7}}' in result
+
+
+set_debug_logging = MODULE["set_debug_logging"]
+
+def base_fixture():
+    return """
+.method static constructor <clinit>()V
+    .locals 20
+
+    new-instance v0, Lapp/hushgram/extension/shared/settings/BooleanSetting;
+
+    sget-object v3, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+
+    const-string v1, "morphe_debug"
+
+    invoke-direct {v0, v1, v3}, Lapp/hushgram/extension/shared/settings/BooleanSetting;-><init>(Ljava/lang/String;Ljava/lang/Boolean;)V
+
+    sput-object v0, Lapp/hushgram/extension/shared/settings/BaseSettings;->DEBUG:Lapp/hushgram/extension/shared/settings/BooleanSetting;
+
+    new-instance v10, Lapp/hushgram/extension/shared/settings/BooleanSetting;
+
+    const-string v1, "morphe_debug_stacktrace"
+
+    invoke-direct {v10, v1, v3, v2}, Lapp/hushgram/extension/shared/settings/BooleanSetting;-><init>(Ljava/lang/String;Ljava/lang/Boolean;Lapp/hushgram/extension/shared/settings/Setting$Availability;)V
+
+    return-void
+.end method
+"""
+
+def test_debug_logging_off_by_default_is_unchanged():
+    assert set_debug_logging(base_fixture(), False) == base_fixture()
+
+def test_debug_logging_on_restores_false_for_later_settings():
+    result = set_debug_logging(base_fixture(), True)
+    on = result.index("sget-object v3, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;")
+    ctor = result.index("invoke-direct {v0, v1, v3}")
+    off = result.index("sget-object v3, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;", ctor)
+    stack = result.index('"morphe_debug_stacktrace"')
+    assert on < ctor < off < stack
+
+def test_debug_logging_changed_default_fails_closed():
+    changed = base_fixture().replace("->FALSE:", "->TRUE:", 1)
+    with pytest.raises(ValueError):
+        set_debug_logging(changed, False)
+
+def test_debug_logging_missing_constructor_fails_closed():
+    with pytest.raises(ValueError):
+        set_debug_logging(base_fixture().replace('"morphe_debug"', '"morphe_other"'), True)
