@@ -328,7 +328,77 @@ def patch_457(root: Path, *, check: bool = False) -> list[str]:
     return ["Save", "Repost", "Save count", "Repost count"]
 
 
+def patch_458(root: Path, *, check: bool = False) -> list[str]:
+    """Remove Reels-only Save/Repost factories in Instagram 458."""
+    owners = list(root.glob("smali*/X/0JxE.smali"))
+    if len(owners) != 1:
+        raise PatchMismatch("expected one 458 Reels action owner")
+    path = owners[0]
+    source = path.read_text()
+    if ".class public final LX/0JxE;" not in source or '"clips_ufi_more_button_component"' not in source:
+        raise PatchMismatch("Instagram 458 Reels action rail changed")
+    original = {}
+    signatures = {
+        "Repost": ("A0K", "(LX/0lnn;LX/0Qcz;JJZ)LX/0Jz0;", "new-instance v1, LX/0Jz0;"),
+        "Repost count": ("A0B", "(LX/0lnn;JJ)LX/06hI;", "const v17, 0x7f0b3637"),
+        "Save": ("A0L", "(LX/0lnn;JJ)LX/0Jz3;", "new-instance v1, LX/0Jz3;"),
+        "Save count": ("A0C", "(LX/0lnn;JJ)LX/06hI;", 'const-string/jumbo v11, "save_count"'),
+    }
+    for label, (name, descriptor, marker) in signatures.items():
+        blocks = [
+            match.group() for match in METHOD_RE.finditer(source)
+            if match.group().splitlines()[0] == f".method private final {name}{descriptor}"
+        ]
+        if len(blocks) != 1 or blocks[0].count(marker) != 1:
+            raise PatchMismatch(f"Instagram 458 {label} factory changed")
+        original[label] = blocks[0]
+    if "const v17, 0x7f0b3917" not in original["Save count"]:
+        raise PatchMismatch("Instagram 458 Save count resource changed")
+    ufi = [
+        block.group() for block in METHOD_RE.finditer(source)
+        if block.group().splitlines()[0] == ".method public final A0o(LX/02l3;)LX/07x4;"
+    ]
+    if len(ufi) != 1:
+        raise PatchMismatch("Instagram 458 Reels UFI builder changed")
+    calls = ufi[0]
+    for left, right in (("Repost", "Repost count"), ("Save", "Save count")):
+        l_name, l_descriptor, _ = signatures[left]
+        r_name, r_descriptor, _ = signatures[right]
+        pattern = (
+            r"invoke-direct(?:/range)? \{[^\n]+\}, LX/0JxE;->"
+            + re.escape(l_name + l_descriptor)
+            + r"\s+move-result-object v\d+"
+            + r"\s+invoke-virtual \{v\d+, v\d+\}, LX/06hQ;->A00\(LX/07x4;\)V"
+            + r"(?:(?!LX/0JxE;->A0[A-Z]\().){0,160}"
+            + r"invoke-direct(?:/range)? \{[^\n]+\}, LX/0JxE;->"
+            + re.escape(r_name + r_descriptor)
+            + r"\s+move-result-object v\d+"
+            + r"\s+invoke-virtual \{v\d+, v\d+\}, LX/06hQ;->A00\(LX/07x4;\)V"
+        )
+        if not re.search(pattern, calls, re.S):
+            raise PatchMismatch(f"Instagram 458 Reels {left}/count placement changed")
+    verify_null_skipping_builder(root, "LX/06hQ;", "A00", "LX/07x4;")
+    if not check:
+        patched = source
+        for label, original_method in original.items():
+            header = original_method.splitlines()[0]
+            replacement = (
+                f"{header}\n"
+                "    .locals 1\n\n"
+                "    const/4 v0, 0x0\n\n"
+                "    return-object v0\n.end method"
+            )
+            if patched.count(original_method) != 1:
+                raise PatchMismatch(f"ambiguous 458 {label} replacement")
+            patched = patched.replace(original_method, replacement, 1)
+        path.write_text(patched)
+    return ["Save", "Repost", "Save count", "Repost count"]
+
+
 def patch(root: Path, *, check: bool = False) -> list[str]:
+    candidates = list(root.glob("smali*/X/0JxE.smali"))
+    if len(candidates) == 1 and '"clips_ufi_more_button_component"' in candidates[0].read_text():
+        return patch_458(root, check=check)
     candidates = list(root.glob("smali*/X/01F1.smali"))
     if len(candidates) == 1 and '"clips_ufi_more_button_component"' in candidates[0].read_text():
         return patch_457(root, check=check)

@@ -37,7 +37,7 @@ custom="$(jq -er '.assets.custom.tag' "$manifest")"
 cli="$(jq -er '.assets.cli.tag' "$manifest")"
 profile_hash="$({
   jq -cS '{target,assets}' "$manifest"
-  sha256sum build-instagram.sh tools/patch-hushgram-defaults.py tools/patch-reels-actions.py tools/patch-reels-not-interested.py tools/patch-comment-filter.py tools/patch-message-requests-link.py tools/patch-launcher-icon.py tools/normalize-apk.py tools/ensure-apktool.sh APKEditor.jar
+  sha256sum build-instagram.sh tools/patch-hushgram-defaults.py tools/patch-reels-actions.py tools/patch-reels-not-interested.py tools/patch-comment-filter.py tools/patch-message-requests-link.py tools/patch-notification-prompts.py tools/patch-launcher-icon.py tools/normalize-apk.py tools/ensure-apktool.sh APKEditor.jar
   find assets/rotta-launcher assets/smali/not-interested -type f -print0 | sort -z | xargs -0 sha256sum
   printf '%s\n' "$HIDE_HOME" "$HIDE_REELS" "$HIDE_DIRECT" "$HIDE_SEARCH" "$HIDE_PROFILE" "$HIDE_CREATE" "$GRAMFORGE_EXPECTED_SIGNER_SHA256"
 } | sha256sum | cut -d' ' -f1)"

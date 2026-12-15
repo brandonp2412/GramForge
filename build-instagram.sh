@@ -67,7 +67,7 @@ grep -Fx 'package="com.instagram.android"' <<< "$stock_info"
 grep -Fx 'VersionName="458.0.0.58.163"' <<< "$stock_info"
 grep -Fx 'VersionCode="386421780"' <<< "$stock_info"
 "$java_bin" -jar "$apktool" d -f -p "$work/framework" -o "$work/stock-decoded" "$work/stock.apk"
-for patch in patch-reels-actions patch-reels-not-interested patch-comment-filter patch-message-requests-link; do
+for patch in patch-reels-actions patch-reels-not-interested patch-comment-filter patch-message-requests-link patch-notification-prompts; do
   python3 "tools/$patch.py" "$work/stock-decoded"
 done
 python3 tools/patch-launcher-icon.py "$work/stock-decoded" assets/rotta-launcher
@@ -89,9 +89,9 @@ fi
 for patch in "${patches[@]}"; do args+=(-e "$patch"); done
 "$java_bin" -jar "$work/morphe-cli.jar" patch "$work/custom-normalized.apk" -f --exclusive \
   -p "$hush_bundle" "${args[@]}" "${clone_args[@]}" \
-  -p "$custom_bundle" -e "Hide notification prompts" -e "Hide reel author comments" \
+  -p "$custom_bundle" \
   -r "$out/patch-report.json" -o "$work/hush.apk"
-expected="$(printf '%s\n' "${patches[@]}" "${extra_expected[@]}" "Hide notification prompts" "Hide reel author comments" | jq -R . | jq -s 'sort')"
+expected="$(printf '%s\n' "${patches[@]}" "${extra_expected[@]}" | jq -R . | jq -s 'sort')"
 jq -e --argjson expected "$expected" '
   .success == true and .failedPatches == []
   and .packageName == "com.instagram.android" and .packageVersion == "458.0.0.58.163"

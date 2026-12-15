@@ -428,6 +428,109 @@ MODEL_457_ANCHOR = (
 )
 MODEL_457_HOOK = MODEL_456_HOOK
 
+MODEL_458_SIGNATURE = (
+    ".method public static final A07(LX/0DBe;LX/0DBd;LX/0DBd;LX/0DBr;LX/0DE1;LX/0DHi;LX/0DHj;"
+    "LX/0D1m;LX/0D9M;LX/0DFy;Lcom/instagram/comments/mvvm/viewmodel/CommentListViewModel;"
+    "LX/0QWm;LX/0DHy;LX/0FeG;ZZZ)LX/1Pie;"
+)
+MODEL_458_ANCHOR = (
+    "    iput-object v0, v2, LX/0DMP;->A0C:Ljava/util/List;\n\n"
+    "    iput-object v9, v2, LX/0DMP;->A04:LX/0QWl;\n\n"
+    "    move-object/from16 v0, v16\n\n"
+    "    iput-object v0, v2, LX/0DMP;->A0D:Ljava/util/List;\n\n"
+    "    iput-object v1, v2, LX/0DMP;->A02:LX/0D1m;"
+)
+MODEL_458_HOOK = (
+    "    invoke-static {v0}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n"
+    "    move-result-object v0\n\n"
+)
+
+
+def patch_458(root: Path, *, check: bool = False) -> list[str]:
+    """Filter Instagram 458's Compose CommentRow before entering composition."""
+    files = list(root.glob("smali*/X/0DZ1.smali"))
+    if len(files) != 1:
+        raise PatchMismatch("Instagram 458 comment-row owner changed")
+    path = files[0]
+    source = path.read_text()
+    signature = (
+        ".method public static final A00(LX/1Pmk;LX/0IbF;LX/0Drx;"
+        "LX/0D1m;LX/0lns;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;IIIZZZZZ)V"
+    )
+    methods = [
+        match.group() for match in METHOD_RE.finditer(source)
+        if match.group().splitlines()[0] == signature
+    ]
+    if len(methods) != 1:
+        raise PatchMismatch("Instagram 458 Compose CommentRow signature changed")
+    method = methods[0]
+    anchor = (
+        "    const v1, 0x29ce3e93\n\n"
+        "    move-object/from16 v0, p0\n\n"
+        "    invoke-interface {v0, v1}, LX/1Pmk;->HqO(I)V"
+    )
+    field = "LX/0Drx;->A0P:Ljava/lang/String;"
+    if (
+        method.count(anchor) != 1
+        or method.count("iget-object v8, v3, " + field) != 1
+        or ".locals 93" not in method
+        or "gramforge_comment_visible" in source
+    ):
+        raise PatchMismatch("Instagram 458 CommentRow model/body changed")
+    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
+    if helper.is_file() or list(root.glob("smali*/com/gramforge/CommentFilter.smali")):
+        raise PatchMismatch("Instagram 458 comment filter already applied")
+    hook = (
+        "    move-object/from16 v5, p2\n\n"
+        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/0Drx;)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :gramforge_comment_visible\n\n"
+        "    return-void\n\n"
+        "    :gramforge_comment_visible\n\n"
+        + anchor
+    )
+    model_files = list(root.glob("smali*/com/instagram/comments/mvvm/viewmodel/CommentListViewModel.smali"))
+    if len(model_files) != 1:
+        raise PatchMismatch("458 comment presentation model moved")
+    model_path = model_files[0]
+    model_source = model_path.read_text()
+    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
+                     if m.group().splitlines()[0] == MODEL_458_SIGNATURE]
+    if len(model_methods) != 1 or model_methods[0].count(MODEL_458_ANCHOR) != 1:
+        raise PatchMismatch("458 comment presentation list changed")
+    model_method = model_methods[0]
+    list_helper = helper.with_name("CommentListFilter.smali")
+    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
+        raise PatchMismatch("458 comment list filter already applied")
+    display_hooks = [
+        ("0Dwz", "    iget-object v1, v1, LX/0DMP;->A0C:Ljava/util/List;\n\n    move-object/from16 v84, v1",
+         "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1", "    move-object/from16 v84, v1"),
+        ("0Di9", "    iget-object v1, v0, LX/0DMP;->A0C:Ljava/util/List;\n\n    invoke-static {v1}, LX/01fI;->A03(Ljava/lang/Iterable;)LX/01fK;",
+         "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1", "    invoke-static {v1}, LX/01fI;->A03(Ljava/lang/Iterable;)LX/01fK;"),
+    ]
+    display_updates = []
+    for owner, anchor_text, injection, following in display_hooks:
+        paths = list(root.glob(f"smali*/X/{owner}.smali"))
+        if len(paths) != 1:
+            raise PatchMismatch(f"458 comment display owner {owner} moved")
+        display = paths[0]
+        original = display.read_text()
+        if original.count(anchor_text) != 1:
+            raise PatchMismatch(f"458 comment display list {owner} changed")
+        replacement = anchor_text.replace(following, injection + "\n\n" + following)
+        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
+    if not check:
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        helper.write_text(runtime_smali())
+        list_helper.write_text(LEGACY_LIST_FILTER_SMALI.replace("062s", "0Drx").replace("0405", "0DBb"))
+        for display, updated in display_updates:
+            display.write_text(updated)
+        path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
+        model_path.write_text(model_source.replace(model_method,
+            model_method.replace(MODEL_458_ANCHOR, MODEL_458_HOOK + MODEL_458_ANCHOR, 1), 1))
+    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
+
+
 def patch_457(root: Path, *, check: bool = False) -> list[str]:
     """Filter Instagram 457's Compose CommentRow before entering composition."""
     files = list(root.glob("smali*/X/0ENO.smali"))
@@ -520,6 +623,9 @@ def patch_457(root: Path, *, check: bool = False) -> list[str]:
 def patch(root: Path, *, check: bool = False) -> list[str]:
     if not root.is_dir():
         raise PatchMismatch(f"decoded APK directory not found: {root}")
+    candidates = list(root.glob("smali*/X/0DZ1.smali"))
+    if len(candidates) == 1 and "0x29ce3e93" in candidates[0].read_text():
+        return patch_458(root, check=check)
     candidates = list(root.glob("smali*/X/0ENO.smali"))
     if len(candidates) == 1 and "0x2a42899e" in candidates[0].read_text():
         return patch_457(root, check=check)
