@@ -21,7 +21,7 @@ echo "Build work directory: $work"
 release_dir="$(realpath "${GRAMFORGE_RELEASE_DIR:-$HOME/.cache/gramforge/releases}")"
 manifest="$release_dir/release.json"
 [[ -f "$manifest" ]] || { echo "ERROR: verified release manifest missing." >&2; exit 1; }
-jq -e '.schema == 1 and .target.version == "457.0.0.55.73" and .target.build == "386314341"' "$manifest" >/dev/null
+jq -e '.schema == 1 and .target.version == "458.0.0.58.163" and .target.build == "386421780"' "$manifest" >/dev/null
 custom_tag="$(jq -er '.assets.custom.tag' "$manifest")"
 [[ "$custom_tag" =~ ^v[0-9]+([.][0-9]+)+$ ]]
 [[ "$(printf '%s\n' v2.0.2 "$custom_tag" | sort -V | head -n 1)" == v2.0.2 ]]
@@ -47,7 +47,7 @@ apktool="$(realpath "$(./tools/ensure-apktool.sh)")"
 sdk="${ANDROID_HOME:-/opt/android-sdk}"
 apksigner="${APKSIGNER:-$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)}"
 [[ -x "$apksigner" ]]
-echo "9b87c21a70725ba18f7c932ce09c2ff0c4cf4701015c48b4a052d577b8844b4c  $stock" | sha256sum -c
+echo "f94511e22f240683afb47c52f01db123824a61106eeffd7d4e8da3e0291d6fdc  $stock" | sha256sum -c
 # Check every original split before merging. Never accept an unsigned input.
 python3 - "$stock" "$work/original" <<'PYVERIFY'
 import pathlib, sys, zipfile
@@ -64,8 +64,8 @@ done
 "$java_bin" -jar APKEditor.jar m -i "$stock" -o "$work/stock.apk"
 stock_info="$("$java_bin" -jar APKEditor.jar info -i "$work/stock.apk")"
 grep -Fx 'package="com.instagram.android"' <<< "$stock_info"
-grep -Fx 'VersionName="457.0.0.55.73"' <<< "$stock_info"
-grep -Fx 'VersionCode="386314341"' <<< "$stock_info"
+grep -Fx 'VersionName="458.0.0.58.163"' <<< "$stock_info"
+grep -Fx 'VersionCode="386421780"' <<< "$stock_info"
 "$java_bin" -jar "$apktool" d -f -p "$work/framework" -o "$work/stock-decoded" "$work/stock.apk"
 for patch in patch-reels-actions patch-reels-not-interested patch-comment-filter patch-message-requests-link; do
   python3 "tools/$patch.py" "$work/stock-decoded"
@@ -94,7 +94,7 @@ for patch in "${patches[@]}"; do args+=(-e "$patch"); done
 expected="$(printf '%s\n' "${patches[@]}" "${extra_expected[@]}" "Hide notification prompts" "Hide reel author comments" | jq -R . | jq -s 'sort')"
 jq -e --argjson expected "$expected" '
   .success == true and .failedPatches == []
-  and .packageName == "com.instagram.android" and .packageVersion == "457.0.0.55.73"
+  and .packageName == "com.instagram.android" and .packageVersion == "458.0.0.58.163"
   and (.appliedPatches | sort) == $expected
   and ([.stepResults[] | select(.success != true)] | length == 0)
   and (["PATCHING","REBUILDING","SIGNING"] - [.stepResults[].step] | length == 0)
@@ -124,7 +124,7 @@ fi
 "$apksigner" verify "$work/final.apk"
 final_info="$("$java_bin" -jar APKEditor.jar info -i "$work/final.apk")"
 grep -Fx "package=\"$expected_package\"" <<< "$final_info"
-grep -Fx 'VersionName="457.0.0.55.73"' <<< "$final_info"
-grep -Fx 'VersionCode="386314341"' <<< "$final_info"
+grep -Fx 'VersionName="458.0.0.58.163"' <<< "$final_info"
+grep -Fx 'VersionCode="386421780"' <<< "$final_info"
 mv "$work/final.apk" "$out/gramforge.apk"
 echo "Verified $mode candidate: $out/gramforge.apk"

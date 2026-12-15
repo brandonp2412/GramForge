@@ -22,7 +22,7 @@ chmod 600 ~/.config/gramforge/config.env
 ./update-apps.sh
 ```
 
-Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Place the verified Instagram 457.0.0.55.73 (386314341) stock XAPK at `~/.cache/gramforge/stock/instagram-stock.xapk` (or set `GRAMFORGE_STOCK_XAPK`). The updater verifies the archive digest, every split certificate, the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
+Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Place the verified Instagram 458.0.0.58.163 (386421780) stock XAPK at `~/.cache/gramforge/stock/instagram-stock.xapk` (or set `GRAMFORGE_STOCK_XAPK`). The updater verifies the archive digest, every split certificate, the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
 
 ## Automatic updates
 
