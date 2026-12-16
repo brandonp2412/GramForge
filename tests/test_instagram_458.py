@@ -70,42 +70,34 @@ def reels_not_interested(root):
     return-object v0
 .end method
 """)
-    callback = put(root, "X/0C4g.smali", """.class public final LX/0C4g;
-.method public static A0I(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    owner.write_text(owner.read_text() + """.method public constructor <init>()V
     .locals 3
-    check-cast v2, LX/0JxE;
-    iget-object v1, v2, LX/0JxE;->A04:LX/0TA7;
+    const/4 v1, 0x2
 
-    invoke-interface {v1}, LX/0TA7;->EMF()Z
+    new-instance v0, LX/0C85;
 
-    move-result v0
+    invoke-direct {v0, p0, v1}, LX/0C85;-><init>(Ljava/lang/Object;I)V
 
-    if-eqz v0, :cond_0
+    iput-object v0, p0, LX/0JxE;->A07:Lkotlin/jvm/functions/Function1;
+.end method
+""")
+    callback = put(root, "X/0C85.smali", """.class public final LX/0C85;
+.method public final bridge synthetic invoke(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 17
+    check-cast v9, LX/00dB;
+    iget-object v0, v2, LX/0JxE;->A04:LX/0TA7;
 
-    iget-object v0, p0, LX/0C4g;->A00:Ljava/lang/Object;
-
-    invoke-static {v0}, LX/0018;->A1N(Ljava/lang/Object;)V
-
-    iget-object v0, v2, LX/0JxE;->A03:LX/0TbA;
-
-    invoke-interface {v0}, LX/0RaT;->BRD()LX/0Skl;
-
-    move-result-object p0
-
-    invoke-interface {v1}, LX/0TA7;->CP6()LX/0050;
+    invoke-interface {v0}, LX/0TA7;->CP6()LX/0050;
 
     move-result-object v2
 
-    invoke-interface {v1}, LX/0TA7;->CP8()LX/0AUw;
+    invoke-interface {v0}, LX/0TA7;->CP8()LX/0AUw;
 
     move-result-object v1
 
-    invoke-virtual {p1}, LX/00dB;->A00()Landroid/view/View;
-
-    move-result-object v0
-
-    invoke-interface {p0, v0, v2, v1}, LX/0Skl;->E4s(Landroid/view/View;LX/0050;LX/0AUw;)V
-    :cond_0
+    goto/16 :goto_5
+    :goto_5
+    invoke-virtual {v3, v0, v2, v1}, LX/0A7U;->A02(Landroid/view/View;LX/0050;LX/0AUw;)V
     return-object v0
 .end method
 """)
@@ -170,7 +162,7 @@ def message_requests(root):
 
 @pytest.mark.parametrize("name,fixture,checks", [
     ("reels-actions", reels_actions, [(0, "const/4 v0, 0x0", 4)]),
-    ("reels-not-interested", reels_not_interested, [(0, '"Not interested"', 1), (1, "NotInterestedTapper;->schedule", 1), (1, "if-nez v1, :gramforge_original_more", 1)]),
+    ("reels-not-interested", reels_not_interested, [(0, '"Not interested"', 1), (1, "NotInterestedTapper;->schedule", 1), (1, "if-nez v0, :gramforge_original_more", 1)]),
     ("comment-filter", comment_filter, [(0, "CommentListFilter;->shouldHideRow", 1), (1, "CommentListFilter;->filter", 1), (2, "CommentListFilter;->filter", 1), (3, "CommentListFilter;->filter", 1)]),
     ("message-requests-link", message_requests, [(0, "DirectRequestsHeaderFilter;->install", 1), (1, "Requests header action hidden", 2)]),
 ])
@@ -190,14 +182,15 @@ def test_458_patch_contract(tmp_path, name, fixture, checks):
         assert "LX/0DBb;->A05:LX/0DBb;" in helper
     if name == "reels-not-interested":
         assert "if-nez v4, :gramforge_ad_more" in paths[0].read_text()
-        assert paths[1].read_text().count("LX/0Skl;->E4s(") == 1
+        assert paths[1].read_text().count("LX/0A7U;->A02(") == 1
 
 
 @pytest.mark.parametrize("name,fixture,index,old,new", [
     ("reels-actions", reels_actions, 0, "0x7f0b3637", "0x7f0b1234"),
     ("reels-actions", reels_actions, 1, "if-eqz p1", "if-nez p1"),
     ("reels-not-interested", reels_not_interested, 0, "0x7f08128c", "0x7f080001"),
-    ("reels-not-interested", reels_not_interested, 1, "->E4s(", "->E4t("),
+    ("reels-not-interested", reels_not_interested, 1, "->CP8()", "->CP9()"),
+    ("reels-not-interested", reels_not_interested, 0, "const/4 v1, 0x2", "const/4 v1, 0x3"),
     ("comment-filter", comment_filter, 0, "0x29ce3e93", "0x11111111"),
     ("comment-filter", comment_filter, 3, "->A0C:", "->A0E:"),
     ("message-requests-link", message_requests, 0, "->A0W:", "->A0X:"),

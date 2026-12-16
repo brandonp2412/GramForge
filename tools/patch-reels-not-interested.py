@@ -424,7 +424,7 @@ def patch_457(root: Path, *, check: bool = False) -> list[str]:
 def patch_458(root: Path, *, check: bool = False) -> list[str]:
     """Turn organic Instagram 458 Reels More into one-tap Not interested."""
     reels_path = only_path(root, "0JxE")
-    callback_path = only_path(root, "0C4g")
+    callback_path = only_path(root, "0C85")
     reels = reels_path.read_text()
     callback = callback_path.read_text()
     if ".class public final LX/0JxE;" not in reels:
@@ -465,53 +465,44 @@ def patch_458(root: Path, *, check: bool = False) -> list[str]:
     if-nez v4, :gramforge_ad_more_label
     const-string v1, "Not interested"
     :gramforge_ad_more_label"""
-    native = only_method(
-        callback, "A0I(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
-    )
-    anchor = """    iget-object v1, v2, LX/0JxE;->A04:LX/0TA7;
+    # The More button's click listener is the component's A07: 0C85 case 2.
+    listener = """    const/4 v1, 0x2
 
-    invoke-interface {v1}, LX/0TA7;->EMF()Z
+    new-instance v0, LX/0C85;
 
-    move-result v0
+    invoke-direct {v0, p0, v1}, LX/0C85;-><init>(Ljava/lang/Object;I)V
 
-    if-eqz v0, :cond_0
+    iput-object v0, p0, LX/0JxE;->A07:Lkotlin/jvm/functions/Function1;"""
+    if reels.count(listener) != 1:
+        raise PatchMismatch("458 Reels More click listener changed")
+    native = only_method(callback, "invoke(Ljava/lang/Object;)Ljava/lang/Object;")
+    anchor = """    iget-object v0, v2, LX/0JxE;->A04:LX/0TA7;
 
-    iget-object v0, p0, LX/0C4g;->A00:Ljava/lang/Object;
-
-    invoke-static {v0}, LX/0018;->A1N(Ljava/lang/Object;)V
-
-    iget-object v0, v2, LX/0JxE;->A03:LX/0TbA;
-
-    invoke-interface {v0}, LX/0RaT;->BRD()LX/0Skl;
-
-    move-result-object p0
-
-    invoke-interface {v1}, LX/0TA7;->CP6()LX/0050;
+    invoke-interface {v0}, LX/0TA7;->CP6()LX/0050;
 
     move-result-object v2
 
-    invoke-interface {v1}, LX/0TA7;->CP8()LX/0AUw;
+    invoke-interface {v0}, LX/0TA7;->CP8()LX/0AUw;
 
     move-result-object v1
-
-    invoke-virtual {p1}, LX/00dB;->A00()Landroid/view/View;
-
-    move-result-object v0
-
-    invoke-interface {p0, v0, v2, v1}, LX/0Skl;->E4s(Landroid/view/View;LX/0050;LX/0AUw;)V"""
+"""
     if (
-        native.count(anchor) != 1
-        or native.count("check-cast v2, LX/0JxE;") != 1
-        or ".locals 3" not in native
+        native.count(anchor + "\n    goto/16 :goto_5") != 1
+        or native.count("check-cast v9, LX/00dB;") < 1
+        or "->A02(Landroid/view/View;LX/0050;LX/0AUw;)V" not in native
+        or ".locals 17" not in native
     ):
         raise PatchMismatch("458 organic Reels More action changed")
-    # After E4s: v0=View, v2=media. Reuse v1 for the ad flag so schedule still gets the View.
+    # v9 is the click event, v2 the media; v0 is free until goto_5 reassigns it.
     hook = anchor + """
     # Only organic Reels automatically select the native Not interested row.
-    iget-boolean v1, v2, LX/0050;->A13:Z
-    if-nez v1, :gramforge_original_more
+    iget-boolean v0, v2, LX/0050;->A13:Z
+    if-nez v0, :gramforge_original_more
+    invoke-virtual {v9}, LX/00dB;->A00()Landroid/view/View;
+    move-result-object v0
     invoke-static {v0}, Lcom/gramforge/NotInterestedTapper;->schedule(Landroid/view/View;)V
-    :gramforge_original_more"""
+    :gramforge_original_more
+"""
 
     assets = Path(__file__).resolve().parents[1] / "assets/smali/not-interested"
     helper_names = ("NotInterestedTapper.smali", "NotInterestedTapper$1.smali")
