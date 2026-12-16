@@ -696,9 +696,73 @@ def patch_458(root: Path, *, check: bool = False) -> Path:
     return controller_path
 
 
+def patch_459(root: Path, *, check: bool = False) -> Path:
+    """Suppress the Instagram 459 Direct Requests header action, not Messages."""
+    controller_paths = list(root.glob("smali*/X/06Sq.smali"))
+    compose_paths = list(root.glob("smali*/X/0e1d.smali"))
+    if len(controller_paths) != 1 or len(compose_paths) != 1:
+        raise PatchMismatch("459 Direct inbox fragment/header changed")
+    controller_path, compose_path = controller_paths[0], compose_paths[0]
+    controller, compose = controller_path.read_text(), compose_path.read_text()
+    if '__redex_internal_original_name:Ljava/lang/String; = "DirectInboxFragment"' not in controller:
+        raise PatchMismatch("459 DirectInboxFragment identity changed")
+    generic = re.compile(r"(?ms)^\.method [^\n]+\n.*?^\.end method$")
+    view_blocks = [
+        m.group() for m in generic.finditer(controller)
+        if m.group().splitlines()[0].startswith(".method public final onCreateView(")
+    ]
+    if len(view_blocks) != 1:
+        raise PatchMismatch("459 Direct inbox root method changed")
+    view = view_blocks[0]
+    root_view = (
+        "iget-object v2, v0, LX/06Sq;->A0X:"
+        "Lcom/instagram/common/ui/widget/touchinterceptorlayout/TouchInterceptorFrameLayout;"
+    )
+    if (
+        view.count("    return-object v2") != 3
+        or view.count(root_view) != 2
+        or "DirectRequestsHeaderFilter;->install(" in view
+    ):
+        raise PatchMismatch("459 Direct inbox root contract changed")
+    hook = (
+        "    invoke-static {v2}, Lcom/gramforge/DirectRequestsHeaderFilter;->install(Landroid/view/View;)V\n\n"
+        "    return-object v2"
+    )
+    changes = [
+        (".method public static final A01(LX/1Olg;LX/07EE;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;I)V",
+         "    invoke-static/range {v11 .. v16}, LX/08dU;->A1e(LX/1Olg;LX/070k;LX/08cm;Ljava/lang/String;J)V",
+         "LX/07EE;->A02:Ljava/lang/Boolean;"),
+        (".method public static final A03(LX/1Olg;LX/07EE;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;I)V",
+         "    invoke-static/range {v8 .. v14}, LX/08dU;->A0i(LX/1Olg;LX/070k;LX/08cm;LX/08cQ;Ljava/lang/String;J)V",
+         'const-string v4, "header_action_button"'),
+    ]
+    updated = compose
+    for header, action, marker in changes:
+        methods = [m.group() for m in generic.finditer(updated)
+                   if m.group().splitlines()[0] == header]
+        if len(methods) != 1:
+            raise PatchMismatch("459 Direct Compose header signature changed")
+        old = methods[0]
+        if old.count(action) != 1 or marker not in old or old.count('"header_action_button"') != 1:
+            raise PatchMismatch("459 Direct Requests action changed")
+        updated = updated.replace(old, old.replace(action, "    # gramforge: Requests header action hidden", 1), 1)
+    helper = root / controller_path.relative_to(root).parts[0] / "com/gramforge/DirectRequestsHeaderFilter.smali"
+    if helper.exists() or list(root.glob("smali*/com/gramforge/DirectRequestsHeaderFilter.smali")):
+        raise PatchMismatch("459 Direct inbox header helper already installed")
+    if not check:
+        controller_path.write_text(controller.replace(view, view.replace("    return-object v2", hook), 1))
+        compose_path.write_text(updated)
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        helper.write_text(CURRENT_DIRECT_HEADER_FILTER_SMALI)
+    return controller_path
+
+
 def patch(root: Path, *, check: bool = False) -> Path:
     if not root.is_dir():
         raise PatchMismatch(f"decoded APK missing: {root}")
+    candidates = list(root.glob("smali*/X/06Sq.smali"))
+    if len(candidates) == 1 and '__redex_internal_original_name:Ljava/lang/String; = "DirectInboxFragment"' in candidates[0].read_text():
+        return patch_459(root, check=check)
     candidates = list(root.glob("smali*/X/01Le.smali"))
     if len(candidates) == 1 and '__redex_internal_original_name:Ljava/lang/String; = "DirectInboxFragment"' in candidates[0].read_text():
         return patch_458(root, check=check)

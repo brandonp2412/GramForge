@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suppress Instagram notification permission prompts on Instagram 458."""
+"""Suppress Instagram notification permission prompts on Instagram 458 and 459."""
 
 import sys
 from pathlib import Path
@@ -20,7 +20,11 @@ def patch(root: Path, *, check: bool = False) -> list[str]:
     if not root.is_dir():
         raise PatchMismatch(f"decoded APK directory not found: {root}")
 
-    paths = list(root.glob("smali*/X/03FF.smali"))
+    # Instagram 459 renamed the owner; pick the class that holds the method.
+    for version, owner in (("459", "07Uu"), ("458", "03FF")):
+        paths = list(root.glob(f"smali*/X/{owner}.smali"))
+        if len(paths) == 1 and METHOD_SIGNATURE in paths[0].read_text():
+            break
     if len(paths) != 1:
         raise PatchMismatch("458 notification prompt owner changed")
 
@@ -30,19 +34,19 @@ def patch(root: Path, *, check: bool = False) -> list[str]:
     marker = next((i for i, line in enumerate(lines)
                    if line.strip() == METHOD_SIGNATURE), None)
     if marker is None:
-        raise PatchMismatch("458 notification prompt method changed")
+        raise PatchMismatch(f"{version} notification prompt method changed")
 
     end = next((i for i in range(marker + 1, len(lines))
                 if lines[i].strip() == ".end method"), None)
     if end is None:
-        raise PatchMismatch("458 notification prompt method body changed")
+        raise PatchMismatch(f"{version} notification prompt method body changed")
 
     block = lines[marker:end + 1]
     locals_line = next((line for line in block if line.strip().startswith(".locals ")), None)
     if locals_line is None or "preference_has_allowed_push_system_dialog" not in "\n".join(block):
-        raise PatchMismatch("458 notification prompt contract changed")
+        raise PatchMismatch(f"{version} notification prompt contract changed")
     if "GramForge notification prompts suppressed" in source:
-        raise PatchMismatch("458 notification prompts already applied")
+        raise PatchMismatch(f"{version} notification prompts already applied")
 
     replacement = [
         METHOD_SIGNATURE,

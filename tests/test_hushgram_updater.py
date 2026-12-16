@@ -10,7 +10,7 @@ import zipfile
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-STOCK_SHA = "f94511e22f240683afb47c52f01db123824a61106eeffd7d4e8da3e0291d6fdc"
+STOCK_SHA = "095a62b366f3f5a66a5479317661a093957af686f9637f8c3e62b32862ff4d14"
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -24,7 +24,7 @@ def setup(tmp_path):
     stock = tmp_path / "stock.xapk"
     stock.write_bytes(b"test stock")
     releases = tmp_path / "releases"
-    manifest = {"target": {"version": "458.0.0.58.163", "build": "386421780"}, "assets": {}}
+    manifest = {"target": {"version": "459.0.0.47.68", "build": "386513489"}, "assets": {}}
     for role in ("hushgram", "custom", "cli"):
         folder = releases / role
         folder.mkdir(parents=True)
@@ -68,7 +68,7 @@ def run_update(repo, env):
 
 def test_atomic_promotion_and_no_repeat(setup):
     repo, env, _ = setup
-    out = repo / "apk/instagram-patched-458.0.0.58.163.apk"
+    out = repo / "apk/instagram-patched-459.0.0.47.68.apk"
     out.parent.mkdir()
     out.write_bytes(b"old production")
     (repo / ".patched-app-state").write_text("INSTAGRAM_PATCH_PROFILE=old\n")
@@ -82,7 +82,7 @@ def test_bad_asset_and_build_failure_preserve_existing(setup):
     repo, env, releases = setup
     assert run_update(repo, env).returncode == 0
     state = (repo / ".patched-app-state").read_bytes()
-    out = repo / "apk/instagram-patched-458.0.0.58.163.apk"
+    out = repo / "apk/instagram-patched-459.0.0.47.68.apk"
     original = out.read_bytes()
     asset = releases / "custom/bundle.jar"
     asset.write_bytes(b"tampered")

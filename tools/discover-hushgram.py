@@ -27,9 +27,9 @@ REQUIRED = {
     "Hide the Reels tab", "Start on x86 devices", "Remove build expired popup",
     "Restore trust on re-signed builds",
 }
-VERSION = "458.0.0.58.163"
-BUILD = "386421780"
-MIN_CUSTOM_VERSION = (2, 0, 2)  # first released bundle with the 457 native ports; still valid for 458
+VERSION = "459.0.0.47.68"
+BUILD = "386513489"
+MIN_CUSTOM_VERSION = (2, 0, 2)  # first released bundle with the 457 native ports; still valid for 459
 
 def get_json(url):
     request = urllib.request.Request(url, headers={"User-Agent": "GramForge/1", "Accept": "application/json"})

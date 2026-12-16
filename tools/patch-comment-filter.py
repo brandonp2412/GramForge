@@ -620,9 +620,137 @@ def patch_457(root: Path, *, check: bool = False) -> list[str]:
     return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
 
 
+MODEL_459_SIGNATURE = (
+    ".method public static final A07(LX/0DBr;LX/0DBp;LX/0DBp;LX/0DBt;LX/0DFy;LX/0DIy;LX/0DJ1;"
+    "LX/0D4N;LX/0DBe;LX/0DHP;Lcom/instagram/comments/mvvm/viewmodel/CommentListViewModel;"
+    "LX/0QNc;LX/0DJL;LX/0QNf;LX/0QgY;ZZZ)LX/1Oiu;"
+)
+MODEL_459_ANCHOR = (
+    "    iput-object v1, v10, LX/0DN0;->A0C:Ljava/util/List;\n\n"
+    "    iput-object v9, v10, LX/0DN0;->A04:LX/0QNb;\n\n"
+    "    move-object/from16 v1, v16\n\n"
+    "    iput-object v1, v10, LX/0DN0;->A0D:Ljava/util/List;\n\n"
+    "    iput-object v0, v10, LX/0DN0;->A02:LX/0D4N;"
+)
+MODEL_459_HOOK = (
+    "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n"
+    "    move-result-object v1\n\n"
+)
+# 459 keeps the translation state as a boxed Integer (A0M) compared by identity
+# with the shared pool's SHOW_TRANSLATION (0008.A0C); A0V is the translation and
+# A0Q the comment as written.
+LIST_FILTER_459_SMALI = LEGACY_LIST_FILTER_SMALI.replace(
+    """    iget-object v0, p0, LX/062s;->A08:LX/0405;
+    sget-object v1, LX/0405;->A05:LX/0405;
+    if-ne v0, v1, :original
+    iget-object v0, p0, LX/062s;->A0U:Ljava/lang/String;
+    if-nez v0, :check
+    :original
+    iget-object v0, p0, LX/062s;->A0P:Ljava/lang/String;""",
+    """    iget-object v0, p0, LX/0Dnr;->A0M:Ljava/lang/Integer;
+    sget-object v1, LX/0008;->A0C:Ljava/lang/Integer;
+    if-ne v0, v1, :original
+    iget-object v0, p0, LX/0Dnr;->A0V:Ljava/lang/String;
+    if-nez v0, :check
+    :original
+    iget-object v0, p0, LX/0Dnr;->A0Q:Ljava/lang/String;""",
+).replace("062s", "0Dnr")
+COMMENT_ROW_459_SIGNATURE = (
+    ".method public static final A01(LX/1Olg;LX/070k;LX/0Dnr;"
+    "LX/0D4N;LX/0mxq;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;IIIZZZZZ)V"
+)
+COMMENT_ROW_459_ANCHOR = (
+    "    const v0, 0x29ce3e93\n\n"
+    "    move-object/from16 v1, p0\n\n"
+    "    invoke-interface {v1, v0}, LX/1Olg;->Hkg(I)V"
+)
+FILTER_CALL = "    invoke-static {v0}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v0"
+DISPLAY_459_HOOKS = [
+    ("0ELO", "    iget-object v0, v5, LX/0DN0;->A0C:Ljava/util/List;\n\n    move-object/from16 v79, v0",
+     FILTER_CALL, "    move-object/from16 v79, v0"),
+    ("0De4", "    iget-object v0, v10, LX/0DN0;->A0C:Ljava/util/List;\n\n    invoke-static {v0}, LX/03zR;->A03(Ljava/lang/Iterable;)LX/03zW;",
+     FILTER_CALL, "    invoke-static {v0}, LX/03zR;->A03(Ljava/lang/Iterable;)LX/03zW;"),
+]
+
+
+def patch_459(root: Path, *, check: bool = False) -> list[str]:
+    """Filter Instagram 459's Compose CommentRow before entering composition."""
+    files = list(root.glob("smali*/X/0Cqi.smali"))
+    if len(files) != 1:
+        raise PatchMismatch("Instagram 459 comment-row owner changed")
+    path = files[0]
+    source = path.read_text()
+    methods = [
+        match.group() for match in METHOD_RE.finditer(source)
+        if match.group().splitlines()[0] == COMMENT_ROW_459_SIGNATURE
+    ]
+    if len(methods) != 1:
+        raise PatchMismatch("Instagram 459 Compose CommentRow signature changed")
+    method = methods[0]
+    anchor = COMMENT_ROW_459_ANCHOR
+    if (
+        method.count(anchor) != 1
+        or method.count("iget-object v0, v2, LX/0Dnr;->A0V:Ljava/lang/String;") != 1
+        or method.count("iget-object v0, v2, LX/0Dnr;->A0Q:Ljava/lang/String;") != 1
+        or method.count("sget-object v38, LX/0008;->A0C:Ljava/lang/Integer;") != 1
+        or ".locals 94" not in method
+        or "gramforge_comment_visible" in source
+    ):
+        raise PatchMismatch("Instagram 459 CommentRow model/body changed")
+    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
+    if helper.is_file() or list(root.glob("smali*/com/gramforge/CommentFilter.smali")):
+        raise PatchMismatch("Instagram 459 comment filter already applied")
+    hook = (
+        "    move-object/from16 v5, p2\n\n"
+        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/0Dnr;)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :gramforge_comment_visible\n\n"
+        "    return-void\n\n"
+        "    :gramforge_comment_visible\n\n"
+        + anchor
+    )
+    model_files = list(root.glob("smali*/com/instagram/comments/mvvm/viewmodel/CommentListViewModel.smali"))
+    if len(model_files) != 1:
+        raise PatchMismatch("459 comment presentation model moved")
+    model_path = model_files[0]
+    model_source = model_path.read_text()
+    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
+                     if m.group().splitlines()[0] == MODEL_459_SIGNATURE]
+    if len(model_methods) != 1 or model_methods[0].count(MODEL_459_ANCHOR) != 1:
+        raise PatchMismatch("459 comment presentation list changed")
+    model_method = model_methods[0]
+    list_helper = helper.with_name("CommentListFilter.smali")
+    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
+        raise PatchMismatch("459 comment list filter already applied")
+    display_updates = []
+    for owner, anchor_text, injection, following in DISPLAY_459_HOOKS:
+        paths = list(root.glob(f"smali*/X/{owner}.smali"))
+        if len(paths) != 1:
+            raise PatchMismatch(f"459 comment display owner {owner} moved")
+        display = paths[0]
+        original = display.read_text()
+        if original.count(anchor_text) != 1:
+            raise PatchMismatch(f"459 comment display list {owner} changed")
+        replacement = anchor_text.replace(following, injection + "\n\n" + following)
+        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
+    if not check:
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        helper.write_text(runtime_smali())
+        list_helper.write_text(LIST_FILTER_459_SMALI)
+        for display, updated in display_updates:
+            display.write_text(updated)
+        path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
+        model_path.write_text(model_source.replace(model_method,
+            model_method.replace(MODEL_459_ANCHOR, MODEL_459_HOOK + MODEL_459_ANCHOR, 1), 1))
+    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
+
+
 def patch(root: Path, *, check: bool = False) -> list[str]:
     if not root.is_dir():
         raise PatchMismatch(f"decoded APK directory not found: {root}")
+    candidates = list(root.glob("smali*/X/0Cqi.smali"))
+    if len(candidates) == 1 and "0x29ce3e93" in candidates[0].read_text():
+        return patch_459(root, check=check)
     candidates = list(root.glob("smali*/X/0DZ1.smali"))
     if len(candidates) == 1 and "0x29ce3e93" in candidates[0].read_text():
         return patch_458(root, check=check)
