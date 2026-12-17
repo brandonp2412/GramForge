@@ -16,6 +16,8 @@ DEFAULTS = {
     "hushgram_hide_profile_suggestions": True,
     "hushgram_hide_follow_list_suggestions": True,
     "hushgram_hide_reels_suggestions": True,
+    # Instagram's full-page "Catch up with friends" stories carousel between reels.
+    "hushgram_hide_reels_stories": True,
     "hushgram_hide_inbox_suggestions": True,
     "hushgram_hide_instants": True,
     "hushgram_hide_new_message_suggestions": True,

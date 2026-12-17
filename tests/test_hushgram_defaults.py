@@ -75,6 +75,18 @@ def test_instants_hidden_by_default():
     assert f'const-string v3, "{key}"\n    invoke-direct {{v2, v3, v4, v7}}' in result
 
 
+def test_reels_stories_page_hidden_by_default():
+    key = "hushgram_hide_reels_stories"
+    assert MODULE["DEFAULTS"][key] is True
+    # HushGram 0.0.26 builds this setting with the two-argument constructor.
+    source = fixture().replace(
+        '    const-string v3, "hushgram_hide_home_tab"\n    invoke-direct {v2, v3, v1, v7}, Lapp/hushgram/extension/shared/settings/BooleanSetting;-><init>(Ljava/lang/String;Ljava/lang/Boolean;Z)V',
+        f'    const-string v3, "{key}"\n\n    invoke-direct {{v2, v3, v1}}, Lapp/hushgram/extension/shared/settings/BooleanSetting;-><init>(Ljava/lang/String;Ljava/lang/Boolean;)V')
+    assert key in source
+    result = rewrite(source, {key: MODULE["DEFAULTS"][key]})
+    assert f'const-string v3, "{key}"\n\n    invoke-direct {{v2, v3, v4}}' in result
+
+
 set_debug_logging = MODULE["set_debug_logging"]
 
 def base_fixture():
