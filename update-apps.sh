@@ -10,20 +10,19 @@ mkdir -p apk
 exec 9> .gramforge-update.lock
 flock 9
 export GRAMFORGE_RELEASE_DIR="${GRAMFORGE_RELEASE_DIR:-$HOME/.cache/gramforge/releases}"
-stock="${GRAMFORGE_STOCK_XAPK:-$HOME/.cache/gramforge/stock/instagram-stock.xapk}"
+# Exit 75 means "not available yet"; cron-update.sh retries it without raising an alarm.
 if [[ "${GRAMFORGE_SKIP_UPDATE_CHECK:-false}" != true ]]; then
-  ./check-instagram-update.sh || die "HushGram release discovery or verification failed."
+  status=0
+  ./check-instagram-update.sh || status=$?
+  [[ "$status" != 75 ]] || exit 75
+  [[ "$status" == 0 ]] || die "HushGram release discovery or verification failed."
 fi
 manifest="$GRAMFORGE_RELEASE_DIR/release.json"
-[[ -s "$manifest" && -f "$stock" ]] || die "Verified release manifest or stock XAPK missing."
-echo "095a62b366f3f5a66a5479317661a093957af686f9637f8c3e62b32862ff4d14  $stock" | sha256sum -c --status || die "Stock XAPK digest mismatch."
+[[ -s "$manifest" ]] || die "Verified release manifest missing."
 version="$(jq -er '.target.version' "$manifest")"
-[[ "$version" == 459.0.0.47.68 ]] || die "Stock compatibility is not validated for $version."
-[[ "$(jq -er '.target.build' "$manifest")" == 386513489 ]] || die "Stock build compatibility is not validated."
-custom_tag="$(jq -er '.assets.custom.tag' "$manifest")"
-[[ "$custom_tag" =~ ^v[0-9]+([.][0-9]+)+$ ]] || die "Invalid custom patch bundle tag."
-[[ "$(printf '%s\n' v2.0.2 "$custom_tag" | sort -V | head -n 1)" == v2.0.2 ]] ||
-  die "Custom patch bundle predates validated Instagram 459 support."
+[[ "$version" =~ ^[0-9]+([.][0-9]+)+$ ]] || die "Invalid Instagram version in the release manifest."
+mapfile -t builds < <(jq -er '.target.builds[]' "$manifest")
+[[ "${#builds[@]}" -gt 0 ]] || die "Release manifest has no Instagram build."
 for role in hushgram custom cli; do
   name="$(jq -er --arg role "$role" '.assets[$role].name' "$manifest")"
   digest="$(jq -er --arg role "$role" '.assets[$role].sha256' "$manifest")"
@@ -37,8 +36,8 @@ custom="$(jq -er '.assets.custom.tag' "$manifest")"
 cli="$(jq -er '.assets.cli.tag' "$manifest")"
 profile_hash="$({
   jq -cS '{target,assets}' "$manifest"
-  sha256sum build-instagram.sh tools/patch-hushgram-defaults.py tools/patch-reels-actions.py tools/patch-reels-not-interested.py tools/patch-comment-filter.py tools/patch-message-requests-link.py tools/patch-notification-prompts.py tools/patch-launcher-icon.py tools/normalize-apk.py tools/ensure-apktool.sh APKEditor.jar
-  find assets/rotta-launcher assets/smali/not-interested -type f -print0 | sort -z | xargs -0 sha256sum
+  sha256sum build-instagram.sh tools/patch-*.py tools/smali_match.py tools/reels_rail.py tools/normalize-apk.py tools/ensure-apktool.sh APKEditor.jar
+  find assets/rotta-launcher assets/smali -type f -print0 | sort -z | xargs -0 sha256sum
   printf '%s\n' "$HIDE_HOME" "$HIDE_REELS" "$HIDE_DIRECT" "$HIDE_SEARCH" "$HIDE_PROFILE" "$HIDE_CREATE" "${GRAMFORGE_DEBUG_LOGGING:-false}" "$GRAMFORGE_EXPECTED_SIGNER_SHA256"
 } | sha256sum | cut -d' ' -f1)"
 profile="hushgram-$hush-custom-$custom-$profile_hash"
@@ -48,6 +47,22 @@ get_state() { awk -F= -v k="$1" '$1==k {print substr($0,length(k)+2);exit}' "$st
 if [[ -f "$output" && "$(get_state INSTAGRAM_PATCH_PROFILE)" == "$profile" && "$(get_state INSTAGRAM_APK_SHA256)" == "$(sha256sum "$output" | cut -d' ' -f1)" ]]; then
   echo "instagram: already patched $version ($profile)"
   exit 0
+fi
+installed="$(get_state INSTAGRAM_VERSION)"
+if [[ -n "$installed" && "$installed" != "$version" && "$(printf '%s\n' "$installed" "$version" | sort -V | tail -n 1)" == "$installed" ]]; then
+  # Android cannot install an older version without erasing the app's data.
+  die "HushGram $hush targets Instagram $version, older than the current $installed."
+fi
+if [[ -n "${GRAMFORGE_STOCK_XAPK:-}" ]]; then
+  stock="$GRAMFORGE_STOCK_XAPK"
+  [[ -f "$stock" ]] || die "GRAMFORGE_STOCK_XAPK does not exist: $stock"
+else
+  build_args=()
+  for build in "${builds[@]}"; do build_args+=(--build "$build"); done
+  status=0
+  stock="$(python3 tools/fetch-stock.py --version "$version" "${build_args[@]}" --cache "$HOME/.cache/gramforge/stock")" || status=$?
+  [[ "$status" != 75 ]] || exit 75
+  [[ "$status" == 0 ]] || die "Stock Instagram $version could not be fetched and verified."
 fi
 work="$(mktemp -d "${GRAMFORGE_BUILD_TMPDIR:-$HOME/.cache}/gramforge-build.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT

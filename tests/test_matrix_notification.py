@@ -83,7 +83,7 @@ class MatrixNotificationTests(unittest.TestCase):
 
     def test_missing_old_tag_raises_instead_of_claiming_complete_changelog(self):
         current = release(HUSH, "v450-0-0-50-77", "- Real fix")
-        with patch.object(notification.urllib.request, "urlopen") as opening:
+        with patch.object(notification.urllib.request, "urlopen"):
             with patch.object(notification.json, "load", return_value=[current]):
                 with self.assertRaises(notification.ChangelogUnavailable):
                     notification.fetch_release_range(HUSH, "v450-0-0-50-77", "v446-0-0-49-77")

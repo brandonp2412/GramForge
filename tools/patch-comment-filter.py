@@ -2,40 +2,41 @@
 """Hide formulaic Instagram comments, including spam, bait and stock reactions.
 
 The on-device matcher keeps no personal data and makes no network calls.
-It filters the whole Compose CommentRow (including replies and action buttons).
-The obfuscated renderer and model field are verified before modifying an APK.
+Comments are dropped wherever the comment sheet stores its display list, which
+covers replies and both of Instagram's renderers, and again where a row draws.
+
+CommentListViewModel$rowModels$1 keeps its real name, so it is the way in: it
+names the list state, the list field and the comment row model.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import re
-import subprocess
 import unicodedata
 from pathlib import Path
 
-
-class PatchMismatch(Exception):
-    pass
-
-
-MARKER = "com.instagram.comments.mvvm.view.compose.CommentRow (CommentRow.kt:"
-METHOD_HEADER = (
-    ".method public static final "
-    "A00(LX/1BaO;LX/05n4;LX/0Il1;LX/0Hxu;LX/0iom;LX/0Hes;IIZZZZZ)V"
+from smali_match import (
+    GAP,
+    MOVES,
+    OBJ,
+    REG,
+    Edits,
+    PatchMismatch,
+    header,
+    helper_path,
+    methods,
+    one,
+    require_public,
+    require_public_field,
+    search,
 )
-MODEL_FIELD = "LX/0Il1;->A0O:Ljava/lang/String;"
-NEW_METHOD_HEADER = (
-    ".method public static final "
-    "A00(LX/14xx;LX/03Um;LX/0JBJ;LX/0INL;LX/0loo;LX/0ICJ;IIZZZZZ)V"
-)
-NEW_MODEL_FIELD = "LX/0JBJ;->A0O:Ljava/lang/String;"
+
+ROW_MODELS = "com/instagram/comments/mvvm/viewmodel/CommentListViewModel$rowModels$1.smali"
 RUNTIME_CLASS = "Lcom/gramforge/CommentFilter;"
-ANCHOR = (
-    "    invoke-static {v5, v10}, LX/00d6;->A0V(Ljava/lang/Object;I)V\n\n"
-    "    const/4 v14, 0x1"
-)
-METHOD_RE = re.compile(r"(?ms)^\.method [^\n]+\n.*?^\.end method")
+LIST_CLASS = "Lcom/gramforge/CommentListFilter;"
+LIST = "Ljava/util/List;"
+STRING = "Ljava/lang/String;"
 
 # The exact phrases are intentionally broad: this is a *personal* high-noise
 # filter, not a moderation decision about what other people are allowed to say.
@@ -136,27 +137,6 @@ PATTERNS = (
     GENERIC_TEMPLATES,
     INVESTMENT_BAIT,
 )
-NEW_ANCHOR = (
-    "    invoke-static {v5, v8}, LX/00f5;->A0W(Ljava/lang/Object;I)V\n\n"
-    "    const/4 v14, 0x1"
-)
-PROFILES = (
-    (METHOD_HEADER, MODEL_FIELD, ANCHOR,
-     "invoke-interface {v0, v1}, LX/1BaO;->Hg2(I)V"),
-    (NEW_METHOD_HEADER, NEW_MODEL_FIELD, NEW_ANCHOR,
-     "invoke-interface {v0, v1}, LX/14xx;->HgJ(I)V"),
-)
-HOOK = (
-    "    # gramforge: hide formulaic comment rows before Compose opens a group.\n"
-    f"    iget-object v0, v5, {MODEL_FIELD}\n\n"
-    f"    invoke-static {{v0}}, {RUNTIME_CLASS}->shouldHide(Ljava/lang/String;)Z\n\n"
-    "    move-result v0\n\n"
-    "    if-eqz v0, :gramforge_comment_visible\n\n"
-    "    return-void\n\n"
-    "    :gramforge_comment_visible\n\n"
-)
-
-
 def normalize_comment(comment: str) -> str:
     """Python reference for the same normalization emitted in the Smali helper."""
     value = unicodedata.normalize("NFKC", comment).lower()
@@ -235,560 +215,168 @@ def runtime_smali() -> str:
     )
 
 
-def locate_row(root: Path) -> Path:
-    search = subprocess.run(
-        ["rg", "--no-ignore", "-l", "-F", MARKER, "--glob", "*.smali", str(root)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if search.returncode not in (0, 1):
-        raise PatchMismatch(f"comment renderer search failed: {search.stderr.strip()}")
-    matches = [Path(line) for line in search.stdout.splitlines()]
-    if len(matches) != 1:
-        raise PatchMismatch(f"expected one Compose CommentRow, found {len(matches)}")
-    return matches[0]
-
-
-LEGACY_LIST_FILTER_SMALI = """.class public final Lcom/gramforge/CommentListFilter;
+LIST_SMALI = """.class public final Lcom/gramforge/CommentListFilter;
 .super Ljava/lang/Object;
 
-.method public static shouldHideRow(LX/062s;)Z
-    .locals 3
+.method public static shouldHideRow({row})Z
+    .locals 2
     if-eqz p0, :keep
-    iget-object v0, p0, LX/062s;->A08:LX/0405;
-    sget-object v1, LX/0405;->A05:LX/0405;
+    iget-object v0, p0, {row}->{state_field}:{state_type}
+    sget-object v1, {shown_owner}->{shown_name}:{state_type}
     if-ne v0, v1, :original
-    iget-object v0, p0, LX/062s;->A0U:Ljava/lang/String;
+    iget-object v0, p0, {row}->{translation}:Ljava/lang/String;
     if-nez v0, :check
     :original
-    iget-object v0, p0, LX/062s;->A0P:Ljava/lang/String;
+    iget-object v0, p0, {row}->{text}:Ljava/lang/String;
     :check
     if-eqz v0, :keep
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    invoke-virtual {{v0}}, Ljava/lang/String;->isEmpty()Z
     move-result v1
     if-nez v1, :keep
-    invoke-static {v0}, Lcom/gramforge/CommentFilter;->shouldHide(Ljava/lang/String;)Z
-    move-result v2
-    return v2
+    invoke-static {{v0}}, Lcom/gramforge/CommentFilter;->shouldHide(Ljava/lang/String;)Z
+    move-result v0
+    return v0
     :keep
-    const/4 v2, 0x0
-    return v2
+    const/4 v0, 0x0
+    return v0
 .end method
 
 .method public static filter(Ljava/util/List;)Ljava/util/List;
-    .locals 6
+    .locals 5
     if-eqz p0, :original
     new-instance v0, Ljava/util/ArrayList;
-    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
-    invoke-interface {p0}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+    invoke-direct {{v0}}, Ljava/util/ArrayList;-><init>()V
+    invoke-interface {{p0}}, Ljava/util/List;->iterator()Ljava/util/Iterator;
     move-result-object v1
     const/4 v2, 0x0
     :next
-    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+    invoke-interface {{v1}}, Ljava/util/Iterator;->hasNext()Z
     move-result v3
     if-eqz v3, :done
-    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+    invoke-interface {{v1}}, Ljava/util/Iterator;->next()Ljava/lang/Object;
     move-result-object v3
-    instance-of v4, v3, LX/062s;
+    instance-of v4, v3, {row}
     if-eqz v4, :keep
     move-object v4, v3
-    check-cast v4, LX/062s;
-    invoke-static {v4}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/062s;)Z
+    check-cast v4, {row}
+    invoke-static {{v4}}, Lcom/gramforge/CommentListFilter;->shouldHideRow({row})Z
     move-result v4
     if-eqz v4, :keep
     add-int/lit8 v2, v2, 0x1
     goto :next
     :keep
-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {{v0, v3}}, Ljava/util/List;->add(Ljava/lang/Object;)Z
     goto :next
     :done
-    const-string v3, "GramForgeCommentFilter"
-    invoke-static {v2}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
-    move-result-object v4
-    invoke-static {v3, v4}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     if-eqz v2, :original
+    const-string v3, "GramForgeCommentFilter"
+    invoke-static {{v2}}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+    move-result-object v4
+    invoke-static {{v3, v4}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     return-object v0
     :original
     return-object p0
 .end method
+
+.method public static store(Ljava/util/List;{sheet})V
+    .locals 1
+    invoke-static {{p0}}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;
+    move-result-object v0
+    iput-object v0, p1, {sheet}->{rows}:Ljava/util/List;
+    return-void
+.end method
+"""
+ROW_HOOK = """
+    # GramForge: skip formulaic comment rows before Compose opens a group.
+    invoke-static/range {{p2 .. p2}}, Lcom/gramforge/CommentListFilter;->shouldHideRow({row})Z
+
+    move-result v0
+
+    if-eqz v0, :gramforge_comment_visible
+
+    return-void
+
+    :gramforge_comment_visible
 """
 
-MODEL_456_SIGNATURE = ".method public static final A06(LX/0408;LX/0407;LX/0407;LX/040O;LX/041v;LX/043r;LX/043s;LX/043u;LX/03U8;LX/0402;LX/042v;LX/03S5;LX/0OBj;LX/0mgq;ZZ)LX/0OBm;"
-MODEL_456_ANCHOR = (
-    "    iput-object v1, v2, LX/045q;->A0A:Ljava/util/List;\n\n"
-    "    iput-object v9, v2, LX/045q;->A03:LX/0OBi;\n\n"
-    "    move-object/from16 v1, v16\n\n"
-    "    iput-object v1, v2, LX/045q;->A0B:Ljava/util/List;\n\n"
-    "    iput-object v0, v2, LX/045q;->A02:LX/03U8;"
-)
-MODEL_456_HOOK = (
-    "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n"
-    "    move-result-object v1\n\n"
-)
+
+def list_model(root: Path) -> tuple[str, str, str]:
+    """(sheet state class, display list field, comment row class)."""
+    source = one((p for d in root.glob("smali*") if (p := d / ROW_MODELS).is_file()),
+                 "CommentListViewModel$rowModels$1").read_text()
+    kinds = list(dict.fromkeys(re.findall(rf"instance-of {REG}, {REG}, ({OBJ})", source)))
+    stores = re.findall(rf"iput-object {REG}, {REG}, ({OBJ})->(\w+):{re.escape(LIST)}", source)
+    reads = re.findall(rf"iget-object {REG}, {REG}, ({OBJ})->(\w+):{re.escape(LIST)}", source)
+    if not stores or not reads or reads[0] != stores[0] or len({owner for owner, _ in stores}) != 1:
+        raise PatchMismatch("comment display list changed")
+    sheet, rows = reads[0]
+    return sheet, rows, one((k for k in kinds if k != sheet), "comment row model")
 
 
-def patch_456(root: Path, *, check: bool = False) -> list[str]:
-    """Filter Instagram 456's Compose CommentRow before entering composition."""
-    files = list(root.glob("smali*/X/035r.smali"))
-    if len(files) != 1:
-        raise PatchMismatch("Instagram 456 comment-row owner changed")
-    path = files[0]
-    source = path.read_text()
-    signature = (
-        ".method public static final A00(LX/1Ghm;LX/06DP;LX/062s;"
-        "LX/03U8;LX/0mry;LX/035o;IIZZZZZ)V"
-    )
-    methods = [
-        match.group() for match in METHOD_RE.finditer(source)
-        if match.group().splitlines()[0] == signature
-    ]
-    if len(methods) != 1:
-        raise PatchMismatch("Instagram 456 Compose CommentRow signature changed")
-    method = methods[0]
-    anchor = (
-        "    move-object/from16 v5, p2\n\n"
-        "    invoke-static {v5, v9}, LX/014D;->A0b(Ljava/lang/Object;I)V\n\n"
-        "    const/4 v15, 0x1"
-    )
-    field = "LX/062s;->A0P:Ljava/lang/String;"
-    if (
-        method.count(anchor) != 1
-        or method.count("iget-object v7, v5, " + field) != 1
-        or ".locals 55" not in method
-        or "invoke-interface {v0, v1}, LX/1Ghm;->Hv8(I)V" not in method
-        or "gramforge_comment_visible" in source
-    ):
-        raise PatchMismatch("Instagram 456 CommentRow model/body changed")
-    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
-    if helper.is_file() or list(root.glob("smali*/com/gramforge/CommentFilter.smali")):
-        raise PatchMismatch("Instagram 456 comment filter already applied")
-    hook = (
-        "    move-object/from16 v5, p2\n\n"
-        "    invoke-static {v5, v9}, LX/014D;->A0b(Ljava/lang/Object;I)V\n\n"
-        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/062s;)Z\n\n"
-        "    move-result v0\n\n"
-        "    if-eqz v0, :gramforge_comment_visible\n\n"
-        "    return-void\n\n"
-        "    :gramforge_comment_visible\n\n"
-        "    const/4 v15, 0x1"
-    )
-    # Both Compose and Litho consume this flattened presentation state.
-    # The backing repository, non-comment rows and pagination remain untouched.
-    model_files = list(root.glob("smali*/X/03S5.smali"))
-    if len(model_files) != 1:
-        raise PatchMismatch("456 comment presentation model moved")
-    model_path = model_files[0]
-    model_source = model_path.read_text()
-    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
-                     if m.group().splitlines()[0] == MODEL_456_SIGNATURE]
-    if len(model_methods) != 1 or model_methods[0].count(MODEL_456_ANCHOR) != 1:
-        raise PatchMismatch("456 comment presentation list changed")
-    model_method = model_methods[0]
-    list_helper = helper.with_name("CommentListFilter.smali")
-    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
-        raise PatchMismatch("456 comment list filter already applied")
-    display_hooks = [
-        ("062F", "    iget-object v0, v0, LX/045q;->A0A:Ljava/util/List;\n\n    move-object/from16 v52, v0",
-         "    invoke-static {v0}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v0", "    move-object/from16 v52, v0"),
-        ("052K", "    iget-object v4, v10, LX/045q;->A0A:Ljava/util/List;\n\n    invoke-static {v4}, LX/02dF;->A03(Ljava/lang/Iterable;)LX/02dH;",
-         "    invoke-static {v4}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v4", "    invoke-static {v4}, LX/02dF;->A03(Ljava/lang/Iterable;)LX/02dH;"),
-    ]
-    display_updates = []
-    for owner, anchor_text, injection, following in display_hooks:
-        paths = list(root.glob(f"smali*/X/{owner}.smali"))
-        if len(paths) != 1:
-            raise PatchMismatch(f"456 comment display owner {owner} moved")
-        display = paths[0]
-        original = display.read_text()
-        if original.count(anchor_text) != 1:
-            raise PatchMismatch(f"456 comment display list {owner} changed")
-        replacement = anchor_text.replace(following, injection + "\n\n" + following)
-        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
-    if not check:
-        helper.parent.mkdir(parents=True, exist_ok=True)
-        helper.write_text(runtime_smali())
-        list_helper.write_text(LEGACY_LIST_FILTER_SMALI)
-        for display, updated in display_updates:
-            display.write_text(updated)
-        path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
-        model_path.write_text(model_source.replace(model_method,
-            model_method.replace(MODEL_456_ANCHOR, MODEL_456_HOOK + MODEL_456_ANCHOR, 1), 1))
-    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
-
-
-
-MODEL_457_SIGNATURE = ".method public static final A07(LX/0Cwz;LX/0Cwy;LX/0Cwy;LX/0Cxi;LX/0D3l;LX/0DBq;LX/0DBr;LX/0Cvj;LX/0Cwv;LX/0D7l;Lcom/instagram/comments/mvvm/viewmodel/CommentListViewModel;LX/0Nxz;LX/0DBs;LX/0Gom;ZZZ)LX/0ejk;"
-MODEL_457_ANCHOR = (
-    "    iput-object v1, v2, LX/0DCZ;->A0C:Ljava/util/List;\n\n"
-    "    iput-object v8, v2, LX/0DCZ;->A04:LX/0Nxy;\n\n"
-    "    move-object/from16 v1, v16\n\n"
-    "    iput-object v1, v2, LX/0DCZ;->A0D:Ljava/util/List;\n\n"
-    "    iput-object v0, v2, LX/0DCZ;->A02:LX/0Cvj;"
-)
-MODEL_457_HOOK = MODEL_456_HOOK
-
-MODEL_458_SIGNATURE = (
-    ".method public static final A07(LX/0DBe;LX/0DBd;LX/0DBd;LX/0DBr;LX/0DE1;LX/0DHi;LX/0DHj;"
-    "LX/0D1m;LX/0D9M;LX/0DFy;Lcom/instagram/comments/mvvm/viewmodel/CommentListViewModel;"
-    "LX/0QWm;LX/0DHy;LX/0FeG;ZZZ)LX/1Pie;"
-)
-MODEL_458_ANCHOR = (
-    "    iput-object v0, v2, LX/0DMP;->A0C:Ljava/util/List;\n\n"
-    "    iput-object v9, v2, LX/0DMP;->A04:LX/0QWl;\n\n"
-    "    move-object/from16 v0, v16\n\n"
-    "    iput-object v0, v2, LX/0DMP;->A0D:Ljava/util/List;\n\n"
-    "    iput-object v1, v2, LX/0DMP;->A02:LX/0D1m;"
-)
-MODEL_458_HOOK = (
-    "    invoke-static {v0}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n"
-    "    move-result-object v0\n\n"
-)
-
-
-def patch_458(root: Path, *, check: bool = False) -> list[str]:
-    """Filter Instagram 458's Compose CommentRow before entering composition."""
-    files = list(root.glob("smali*/X/0DZ1.smali"))
-    if len(files) != 1:
-        raise PatchMismatch("Instagram 458 comment-row owner changed")
-    path = files[0]
-    source = path.read_text()
-    signature = (
-        ".method public static final A00(LX/1Pmk;LX/0IbF;LX/0Drx;"
-        "LX/0D1m;LX/0lns;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;IIIZZZZZ)V"
-    )
-    methods = [
-        match.group() for match in METHOD_RE.finditer(source)
-        if match.group().splitlines()[0] == signature
-    ]
-    if len(methods) != 1:
-        raise PatchMismatch("Instagram 458 Compose CommentRow signature changed")
-    method = methods[0]
-    anchor = (
-        "    const v1, 0x29ce3e93\n\n"
-        "    move-object/from16 v0, p0\n\n"
-        "    invoke-interface {v0, v1}, LX/1Pmk;->HqO(I)V"
-    )
-    field = "LX/0Drx;->A0P:Ljava/lang/String;"
-    if (
-        method.count(anchor) != 1
-        or method.count("iget-object v8, v3, " + field) != 1
-        or ".locals 93" not in method
-        or "gramforge_comment_visible" in source
-    ):
-        raise PatchMismatch("Instagram 458 CommentRow model/body changed")
-    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
-    if helper.is_file() or list(root.glob("smali*/com/gramforge/CommentFilter.smali")):
-        raise PatchMismatch("Instagram 458 comment filter already applied")
-    hook = (
-        "    move-object/from16 v5, p2\n\n"
-        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/0Drx;)Z\n\n"
-        "    move-result v0\n\n"
-        "    if-eqz v0, :gramforge_comment_visible\n\n"
-        "    return-void\n\n"
-        "    :gramforge_comment_visible\n\n"
-        + anchor
-    )
-    model_files = list(root.glob("smali*/com/instagram/comments/mvvm/viewmodel/CommentListViewModel.smali"))
-    if len(model_files) != 1:
-        raise PatchMismatch("458 comment presentation model moved")
-    model_path = model_files[0]
-    model_source = model_path.read_text()
-    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
-                     if m.group().splitlines()[0] == MODEL_458_SIGNATURE]
-    if len(model_methods) != 1 or model_methods[0].count(MODEL_458_ANCHOR) != 1:
-        raise PatchMismatch("458 comment presentation list changed")
-    model_method = model_methods[0]
-    list_helper = helper.with_name("CommentListFilter.smali")
-    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
-        raise PatchMismatch("458 comment list filter already applied")
-    display_hooks = [
-        ("0Dwz", "    iget-object v1, v1, LX/0DMP;->A0C:Ljava/util/List;\n\n    move-object/from16 v84, v1",
-         "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1", "    move-object/from16 v84, v1"),
-        ("0Di9", "    iget-object v1, v0, LX/0DMP;->A0C:Ljava/util/List;\n\n    invoke-static {v1}, LX/01fI;->A03(Ljava/lang/Iterable;)LX/01fK;",
-         "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1", "    invoke-static {v1}, LX/01fI;->A03(Ljava/lang/Iterable;)LX/01fK;"),
-    ]
-    display_updates = []
-    for owner, anchor_text, injection, following in display_hooks:
-        paths = list(root.glob(f"smali*/X/{owner}.smali"))
-        if len(paths) != 1:
-            raise PatchMismatch(f"458 comment display owner {owner} moved")
-        display = paths[0]
-        original = display.read_text()
-        if original.count(anchor_text) != 1:
-            raise PatchMismatch(f"458 comment display list {owner} changed")
-        replacement = anchor_text.replace(following, injection + "\n\n" + following)
-        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
-    if not check:
-        helper.parent.mkdir(parents=True, exist_ok=True)
-        helper.write_text(runtime_smali())
-        list_helper.write_text(LEGACY_LIST_FILTER_SMALI.replace("062s", "0Drx").replace("0405", "0DBb"))
-        for display, updated in display_updates:
-            display.write_text(updated)
-        path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
-        model_path.write_text(model_source.replace(model_method,
-            model_method.replace(MODEL_458_ANCHOR, MODEL_458_HOOK + MODEL_458_ANCHOR, 1), 1))
-    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
-
-
-def patch_457(root: Path, *, check: bool = False) -> list[str]:
-    """Filter Instagram 457's Compose CommentRow before entering composition."""
-    files = list(root.glob("smali*/X/0ENO.smali"))
-    if len(files) != 1:
-        raise PatchMismatch("Instagram 457 comment-row owner changed")
-    path = files[0]
-    source = path.read_text()
-    signature = (
-        ".method public static final A00(LX/1ANm;LX/031k;LX/0DfA;"
-        "LX/0Cvj;LX/0eyn;LX/0Dtj;IIZZZZZ)V"
-    )
-    methods = [
-        match.group() for match in METHOD_RE.finditer(source)
-        if match.group().splitlines()[0] == signature
-    ]
-    if len(methods) != 1:
-        raise PatchMismatch("Instagram 457 Compose CommentRow signature changed")
-    method = methods[0]
-    anchor = (
-        "    move-object/from16 v5, p2\n\n"
-        "    invoke-static {v5, v11}, LX/01Gs;->A0Y(Ljava/lang/Object;I)V\n\n"
-        "    const/4 v14, 0x1"
-    )
-    field = "LX/0DfA;->A0P:Ljava/lang/String;"
-    if (
-        method.count(anchor) != 1
-        or method.count("iget-object v7, v5, " + field) != 1
-        or ".locals 57" not in method
-        or "invoke-interface {v0, v1}, LX/1ANm;->Hql(I)V" not in method
-        or "gramforge_comment_visible" in source
-    ):
-        raise PatchMismatch("Instagram 457 CommentRow model/body changed")
-    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
-    if helper.is_file() or list(root.glob("smali*/com/gramforge/CommentFilter.smali")):
-        raise PatchMismatch("Instagram 457 comment filter already applied")
-    hook = (
-        "    move-object/from16 v5, p2\n\n"
-        "    invoke-static {v5, v11}, LX/01Gs;->A0Y(Ljava/lang/Object;I)V\n\n"
-        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/0DfA;)Z\n\n"
-        "    move-result v0\n\n"
-        "    if-eqz v0, :gramforge_comment_visible\n\n"
-        "    return-void\n\n"
-        "    :gramforge_comment_visible\n\n"
-        "    const/4 v14, 0x1"
-    )
-    # Both Compose and Litho consume this flattened presentation state.
-    # The backing repository, non-comment rows and pagination remain untouched.
-    model_files = list(root.glob("smali*/com/instagram/comments/mvvm/viewmodel/CommentListViewModel.smali"))
-    if len(model_files) != 1:
-        raise PatchMismatch("457 comment presentation model moved")
-    model_path = model_files[0]
-    model_source = model_path.read_text()
-    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
-                     if m.group().splitlines()[0] == MODEL_457_SIGNATURE]
-    if len(model_methods) != 1 or model_methods[0].count(MODEL_457_ANCHOR) != 1:
-        raise PatchMismatch("457 comment presentation list changed")
-    model_method = model_methods[0]
-    list_helper = helper.with_name("CommentListFilter.smali")
-    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
-        raise PatchMismatch("457 comment list filter already applied")
-    display_hooks = [
-        ("0DeA", "    iget-object v1, v1, LX/0DCZ;->A0C:Ljava/util/List;\n\n    move-object/from16 v84, v1",
-         "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1", "    move-object/from16 v84, v1"),
-        ("0Dfg", "    iget-object v1, v0, LX/0DCZ;->A0C:Ljava/util/List;\n\n    invoke-static {v1}, LX/02gF;->A03(Ljava/lang/Iterable;)LX/02gK;",
-         "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v1", "    invoke-static {v1}, LX/02gF;->A03(Ljava/lang/Iterable;)LX/02gK;"),
-    ]
-    display_updates = []
-    for owner, anchor_text, injection, following in display_hooks:
-        paths = list(root.glob(f"smali*/X/{owner}.smali"))
-        if len(paths) != 1:
-            raise PatchMismatch(f"457 comment display owner {owner} moved")
-        display = paths[0]
-        original = display.read_text()
-        if original.count(anchor_text) != 1:
-            raise PatchMismatch(f"457 comment display list {owner} changed")
-        replacement = anchor_text.replace(following, injection + "\n\n" + following)
-        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
-    if not check:
-        helper.parent.mkdir(parents=True, exist_ok=True)
-        helper.write_text(runtime_smali())
-        list_helper.write_text(LEGACY_LIST_FILTER_SMALI.replace("062s", "0DfA").replace("0405", "0Cwx"))
-        for display, updated in display_updates:
-            display.write_text(updated)
-        path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
-        model_path.write_text(model_source.replace(model_method,
-            model_method.replace(MODEL_457_ANCHOR, MODEL_457_HOOK + MODEL_457_ANCHOR, 1), 1))
-    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
-
-
-MODEL_459_SIGNATURE = (
-    ".method public static final A07(LX/0DBr;LX/0DBp;LX/0DBp;LX/0DBt;LX/0DFy;LX/0DIy;LX/0DJ1;"
-    "LX/0D4N;LX/0DBe;LX/0DHP;Lcom/instagram/comments/mvvm/viewmodel/CommentListViewModel;"
-    "LX/0QNc;LX/0DJL;LX/0QNf;LX/0QgY;ZZZ)LX/1Oiu;"
-)
-MODEL_459_ANCHOR = (
-    "    iput-object v1, v10, LX/0DN0;->A0C:Ljava/util/List;\n\n"
-    "    iput-object v9, v10, LX/0DN0;->A04:LX/0QNb;\n\n"
-    "    move-object/from16 v1, v16\n\n"
-    "    iput-object v1, v10, LX/0DN0;->A0D:Ljava/util/List;\n\n"
-    "    iput-object v0, v10, LX/0DN0;->A02:LX/0D4N;"
-)
-MODEL_459_HOOK = (
-    "    invoke-static {v1}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n"
-    "    move-result-object v1\n\n"
-)
-# 459 keeps the translation state as a boxed Integer (A0M) compared by identity
-# with the shared pool's SHOW_TRANSLATION (0008.A0C); A0V is the translation and
-# A0Q the comment as written.
-LIST_FILTER_459_SMALI = LEGACY_LIST_FILTER_SMALI.replace(
-    """    iget-object v0, p0, LX/062s;->A08:LX/0405;
-    sget-object v1, LX/0405;->A05:LX/0405;
-    if-ne v0, v1, :original
-    iget-object v0, p0, LX/062s;->A0U:Ljava/lang/String;
-    if-nez v0, :check
-    :original
-    iget-object v0, p0, LX/062s;->A0P:Ljava/lang/String;""",
-    """    iget-object v0, p0, LX/0Dnr;->A0M:Ljava/lang/Integer;
-    sget-object v1, LX/0008;->A0C:Ljava/lang/Integer;
-    if-ne v0, v1, :original
-    iget-object v0, p0, LX/0Dnr;->A0V:Ljava/lang/String;
-    if-nez v0, :check
-    :original
-    iget-object v0, p0, LX/0Dnr;->A0Q:Ljava/lang/String;""",
-).replace("062s", "0Dnr")
-COMMENT_ROW_459_SIGNATURE = (
-    ".method public static final A01(LX/1Olg;LX/070k;LX/0Dnr;"
-    "LX/0D4N;LX/0mxq;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;IIIZZZZZ)V"
-)
-COMMENT_ROW_459_ANCHOR = (
-    "    const v0, 0x29ce3e93\n\n"
-    "    move-object/from16 v1, p0\n\n"
-    "    invoke-interface {v1, v0}, LX/1Olg;->Hkg(I)V"
-)
-FILTER_CALL = "    invoke-static {v0}, Lcom/gramforge/CommentListFilter;->filter(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object v0"
-DISPLAY_459_HOOKS = [
-    ("0ELO", "    iget-object v0, v5, LX/0DN0;->A0C:Ljava/util/List;\n\n    move-object/from16 v79, v0",
-     FILTER_CALL, "    move-object/from16 v79, v0"),
-    ("0De4", "    iget-object v0, v10, LX/0DN0;->A0C:Ljava/util/List;\n\n    invoke-static {v0}, LX/03zR;->A03(Ljava/lang/Iterable;)LX/03zW;",
-     FILTER_CALL, "    invoke-static {v0}, LX/03zR;->A03(Ljava/lang/Iterable;)LX/03zW;"),
-]
-
-
-def patch_459(root: Path, *, check: bool = False) -> list[str]:
-    """Filter Instagram 459's Compose CommentRow before entering composition."""
-    files = list(root.glob("smali*/X/0Cqi.smali"))
-    if len(files) != 1:
-        raise PatchMismatch("Instagram 459 comment-row owner changed")
-    path = files[0]
-    source = path.read_text()
-    methods = [
-        match.group() for match in METHOD_RE.finditer(source)
-        if match.group().splitlines()[0] == COMMENT_ROW_459_SIGNATURE
-    ]
-    if len(methods) != 1:
-        raise PatchMismatch("Instagram 459 Compose CommentRow signature changed")
-    method = methods[0]
-    anchor = COMMENT_ROW_459_ANCHOR
-    if (
-        method.count(anchor) != 1
-        or method.count("iget-object v0, v2, LX/0Dnr;->A0V:Ljava/lang/String;") != 1
-        or method.count("iget-object v0, v2, LX/0Dnr;->A0Q:Ljava/lang/String;") != 1
-        or method.count("sget-object v38, LX/0008;->A0C:Ljava/lang/Integer;") != 1
-        or ".locals 94" not in method
-        or "gramforge_comment_visible" in source
-    ):
-        raise PatchMismatch("Instagram 459 CommentRow model/body changed")
-    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
-    if helper.is_file() or list(root.glob("smali*/com/gramforge/CommentFilter.smali")):
-        raise PatchMismatch("Instagram 459 comment filter already applied")
-    hook = (
-        "    move-object/from16 v5, p2\n\n"
-        "    invoke-static {v5}, Lcom/gramforge/CommentListFilter;->shouldHideRow(LX/0Dnr;)Z\n\n"
-        "    move-result v0\n\n"
-        "    if-eqz v0, :gramforge_comment_visible\n\n"
-        "    return-void\n\n"
-        "    :gramforge_comment_visible\n\n"
-        + anchor
-    )
-    model_files = list(root.glob("smali*/com/instagram/comments/mvvm/viewmodel/CommentListViewModel.smali"))
-    if len(model_files) != 1:
-        raise PatchMismatch("459 comment presentation model moved")
-    model_path = model_files[0]
-    model_source = model_path.read_text()
-    model_methods = [m.group() for m in METHOD_RE.finditer(model_source)
-                     if m.group().splitlines()[0] == MODEL_459_SIGNATURE]
-    if len(model_methods) != 1 or model_methods[0].count(MODEL_459_ANCHOR) != 1:
-        raise PatchMismatch("459 comment presentation list changed")
-    model_method = model_methods[0]
-    list_helper = helper.with_name("CommentListFilter.smali")
-    if list(root.glob("smali*/com/gramforge/CommentListFilter.smali")):
-        raise PatchMismatch("459 comment list filter already applied")
-    display_updates = []
-    for owner, anchor_text, injection, following in DISPLAY_459_HOOKS:
-        paths = list(root.glob(f"smali*/X/{owner}.smali"))
-        if len(paths) != 1:
-            raise PatchMismatch(f"459 comment display owner {owner} moved")
-        display = paths[0]
-        original = display.read_text()
-        if original.count(anchor_text) != 1:
-            raise PatchMismatch(f"459 comment display list {owner} changed")
-        replacement = anchor_text.replace(following, injection + "\n\n" + following)
-        display_updates.append((display, original.replace(anchor_text, replacement, 1)))
-    if not check:
-        helper.parent.mkdir(parents=True, exist_ok=True)
-        helper.write_text(runtime_smali())
-        list_helper.write_text(LIST_FILTER_459_SMALI)
-        for display, updated in display_updates:
-            display.write_text(updated)
-        path.write_text(source.replace(method, method.replace(anchor, hook, 1), 1))
-        model_path.write_text(model_source.replace(model_method,
-            model_method.replace(MODEL_459_ANCHOR, MODEL_459_HOOK + MODEL_459_ANCHOR, 1), 1))
-    return ["spam templates", "generic reactions", "formulaic comments", "Litho presentation list"]
+def shown_text(files: dict[Path, str], row: str) -> dict[str, str]:
+    """Fields holding a comment's text and its translation, from the code choosing between them."""
+    r = re.escape(row)
+    choice = re.compile(
+        rf"iget-object {REG}, {REG}, {r}->(?P<state_field>\w+):(?P<state_type>{OBJ}){GAP}{MOVES}"
+        rf"sget-object {REG}, (?P<shown_owner>{OBJ})->(?P<shown_name>\w+):(?P=state_type){GAP}{MOVES}"
+        rf"if-ne {REG}, {REG}, :(?P<original>\w+){GAP}"
+        rf"iget-object {REG}, {REG}, {r}->(?P<translation>\w+):{re.escape(STRING)}")
+    found = set()
+    for source in files.values():
+        for method in methods(source):
+            for match in choice.finditer(method):
+                text = re.search(rf"(?m)^\s*:{match['original']}{GAP}"
+                                 rf"iget-object {REG}, {REG}, {r}->(\w+):{re.escape(STRING)}", method)
+                if text:
+                    parts = match.groupdict() | {"text": text.group(1)}
+                    del parts["original"]
+                    found.add(tuple(sorted(parts.items())))
+    fields = dict(one(found, "choice between comment text and translation"))
+    if fields["text"] == fields["translation"]:
+        raise PatchMismatch("comment text and translation are the same field")
+    return fields
 
 
 def patch(root: Path, *, check: bool = False) -> list[str]:
-    if not root.is_dir():
-        raise PatchMismatch(f"decoded APK directory not found: {root}")
-    candidates = list(root.glob("smali*/X/0Cqi.smali"))
-    if len(candidates) == 1 and "0x29ce3e93" in candidates[0].read_text():
-        return patch_459(root, check=check)
-    candidates = list(root.glob("smali*/X/0DZ1.smali"))
-    if len(candidates) == 1 and "0x29ce3e93" in candidates[0].read_text():
-        return patch_458(root, check=check)
-    candidates = list(root.glob("smali*/X/0ENO.smali"))
-    if len(candidates) == 1 and "0x2a42899e" in candidates[0].read_text():
-        return patch_457(root, check=check)
-    if list(root.glob("smali*/X/035r.smali")):
-        return patch_456(root, check=check)
-    path = locate_row(root)
-    source = path.read_text()
-    matches = [match for match in METHOD_RE.finditer(source) if MARKER in match.group()]
-    if len(matches) != 1:
-        raise PatchMismatch(f"expected one Compose CommentRow method, found {len(matches)}")
-    method = matches[0].group()
-    profiles = [profile for profile in PROFILES if method.startswith(profile[0] + "\n")]
-    if len(profiles) != 1:
-        raise PatchMismatch("CommentRow signature changed")
-    _, model_field, anchor, compose_call = profiles[0]
-    if "gramforge_comment_visible" in source:
-        raise PatchMismatch("comment filter already applied")
-    if (
-        ".locals 59" not in method
-        or method.count(anchor) != 1
-        or method.count(model_field) != 1
-        or compose_call not in method
-    ):
-        raise PatchMismatch("CommentRow body or model text field changed")
-    helper = root / path.relative_to(root).parts[0] / "com/gramforge/CommentFilter.smali"
-    if helper.exists() or any(root.glob("smali*/com/gramforge/CommentFilter.smali")):
-        raise PatchMismatch("comment filter helper already exists")
-    hook = HOOK.replace(MODEL_FIELD, model_field)
-    updated = method.replace(
-        anchor, anchor.replace("    const/4 v14, 0x1", hook + "    const/4 v14, 0x1"), 1
-    )
+    sheet, rows, row = list_model(root)
+    files = {path: path.read_text() for path in search(root, row)}
+    text = shown_text(files, row)
+
+    # The row composable: (composer, modifier, comment, ..., five flags).
+    composable = re.compile(rf"\.method public static final \w+\({OBJ}{OBJ}{re.escape(row)}[^)\n]*IZZZZZ\)V$")
+    row_path, row_method = one(
+        ((path, m) for path, source in files.items() for m in methods(source) if composable.match(header(m))),
+        "Compose comment row")
+    helper = helper_path(root, row_path, "CommentFilter.smali")
+    list_helper = helper_path(root, row_path, "CommentListFilter.smali")
+    first = re.search(r"(?m)^    \.locals (\d+)\n", row_method)
+    if first is None or int(first.group(1)) < 1:
+        raise PatchMismatch("Compose comment row has no scratch register")
+    # Keep parameter annotations and .prologue where they are: insert before the first instruction.
+    start = re.compile(r"(?m)^    [a-z]").search(row_method, first.end())
+
+    store = re.compile(rf"(?m)^    iput-object ({REG}), ({REG}), {re.escape(f'{sheet}->{rows}:{LIST}')}$")
+    writers = {path: found for path in search(root, f"{sheet}->{rows}:{LIST}")
+               if (found := len(store.findall(path.read_text())))}
+    if not any(path.name == "CommentListViewModel$rowModels$1.smali" for path in writers) or len(writers) < 2:
+        raise PatchMismatch("comment display list is stored somewhere new")
+
+    require_public(root, sheet, row, text["state_type"], text["shown_owner"])
+    require_public_field(root, sheet, rows, LIST)
+    for field, kind in ((text["state_field"], text["state_type"]), (text["text"], STRING),
+                        (text["translation"], STRING)):
+        require_public_field(root, row, field, kind)
+
+    edits = Edits()
+    edits.replace(row_path, row_method, row_method[:start.start()].rstrip("\n") + "\n"
+                  + ROW_HOOK.format(row=row) + "\n" + row_method[start.start():], "comment row")
+    for path in writers:
+        edits.write(path, store.sub(
+            lambda m: f"    invoke-static {{{m[1]}, {m[2]}}}, {LIST_CLASS}->store({LIST}{sheet})V", edits.read(path)))
+    edits.write(helper, runtime_smali())
+    edits.write(list_helper, LIST_SMALI.format(sheet=sheet, rows=rows, row=row, **text))
     if not check:
-        helper.parent.mkdir(parents=True, exist_ok=True)
-        helper.write_text(runtime_smali())
-        path.write_text(source.replace(method, updated, 1))
+        edits.commit()
     return ["spam templates", "generic reactions", "formulaic comments"]
 
 
@@ -800,8 +388,8 @@ def main() -> None:
     try:
         labels = patch(args.decoded_apk, check=args.check)
     except PatchMismatch as exc:
-        parser.exit(1, f"ERROR: Instagram comment filter incompatible: {exc}\n")
-    print("GramForge comment filter " + ("verified" if args.check else "patched") + ": " + ", ".join(labels))
+        parser.exit(1, f"ERROR: Comment filter patch incompatible with this Instagram build: {exc}\n")
+    print(f"GramForge comment filter {'verified' if args.check else 'patched'}: {', '.join(labels)}")
 
 
 if __name__ == "__main__":

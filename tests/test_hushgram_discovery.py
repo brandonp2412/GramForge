@@ -1,12 +1,14 @@
 import hashlib
 import io
-import zipfile
 import json
 import runpy
+import urllib.error
+import zipfile
 from pathlib import Path
 
 import pytest
 
+VERSION, BUILD = "460.0.0.45.74", "386614099"
 m = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/discover-hushgram.py"))
 
 def asset(repo, name, data=b"fixture", tag="v0.0.22"):
@@ -20,20 +22,38 @@ def fixture():
     repo = m["REPOS"]["hushgram"][0]
     b = m["select_asset"](release(asset(repo, "patches.mpp")), repo, ".mpp")
     receipt = dict(release=dict(tag=b["tag"], commit="abc"), bundle=dict(file=b["name"], sha256=b["sha256"].upper(), sizeBytes=b["size"]),
-                   targets=[dict(source=dict(package="com.instagram.android", versionName=m["VERSION"], versionCode=m["BUILD"], forced=False),
+                   targets=[dict(source=dict(package="com.instagram.android", versionName=VERSION, versionCode=BUILD, forced=False),
                                  patches=[dict(name=x, applied=True) for x in m["REQUIRED"]])],
                    toolchain=dict(patcherVersion="2.4.0"))
     return b, receipt
 
 def test_receipt_matches():
     b,r = fixture()
-    assert m["validate_receipt"](r,b)["build"] == m["BUILD"]
+    target = m["validate_receipt"](r,b)
+    assert (target["version"], target["builds"]) == (VERSION, [BUILD])
+
+def test_follows_the_newest_release_upstream_validated():
+    b,r = fixture()
+    def add(version, build, **source):
+        extra = json.loads(json.dumps(r["targets"][0]))
+        extra["source"].update(versionName=version, versionCode=build, **source)
+        r["targets"].append(extra)
+        return extra
+    add("99.0.0.1.1", "1")
+    add("461.0.0.1.2", "387000001")
+    add("461.0.0.1.2", "387000002")
+    add("999.0.0.0.1", "999", forced=True)
+    add("998.0.0.0.1", "998", package="com.instagram.barcelona")
+    add("462.0.0.1.2", "388000001")["patches"].pop()
+    target = m["validate_receipt"](r,b)
+    assert target["version"] == "461.0.0.1.2"
+    assert target["builds"] == ["387000001", "387000002"]
 
 @pytest.mark.parametrize("mutation", ["version","build","forced","missing_patch","digest","tag"])
 def test_receipt_rejects(mutation):
     b,r = fixture()
-    if mutation == "version": r["targets"][0]["source"]["versionName"] = "457"
-    if mutation == "build": r["targets"][0]["source"]["versionCode"] = "0"
+    if mutation == "version": r["targets"][0]["source"]["versionName"] = "457; rm -rf"
+    if mutation == "build": r["targets"][0]["source"]["versionCode"] = "arm64"
     if mutation == "forced": r["targets"][0]["source"]["forced"] = True
     if mutation == "missing_patch": r["targets"][0]["patches"].pop()
     if mutation == "digest": r["bundle"]["sha256"] = "0"*64
@@ -57,11 +77,10 @@ def test_stage_checks_download_and_reuses_cache(tmp_path):
     assert json.loads((tmp_path/"release.json").read_text())==manifest
 
 
-def test_incompatible_release_reports_actual_candidate_and_target():
+def test_unusable_release_reports_candidate_target_and_patch():
     b, receipt = fixture()
-    source = receipt["targets"][0]["source"]
-    source.update(versionName="456.0.0.53.78", versionCode="386214574")
-    with pytest.raises(ValueError, match=r"HushGram v0\.0\.22.*456\.0\.0\.53\.78"):
+    missing = receipt["targets"][0]["patches"].pop()["name"]
+    with pytest.raises(ValueError, match=rf"HushGram v0\.0\.22.*460\.0\.0\.45\.74.*{missing}"):
         m["validate_receipt"](receipt, b)
 
 
@@ -118,7 +137,7 @@ def test_discovery_rejects_unreleased_457_custom_port():
         pytest.fail("must reject stale custom release before CLI selection")
     def fetch(url):
         return receipt_data if url.endswith(".json") else b"fixture"
-    with pytest.raises(ValueError, match="predates validated Instagram"):
+    with pytest.raises(ValueError, match="older than the minimum"):
         m["discover"](get=get, fetch=fetch)
 
 
@@ -136,3 +155,19 @@ def test_cli_search_paginates_past_prereleases():
     def load(role, asset):
         return {"v2.5.0": latest_data, "v2.4.0": older_data}[asset["tag"]]
     assert m["select_cli"]("2.6.0", get, load)["tag"] == "v2.4.0"
+
+
+@pytest.mark.parametrize("error, status, word", [
+    (urllib.error.URLError("network is unreachable"), 75, "WAITING"),
+    (TimeoutError("timed out"), 75, "WAITING"),
+    (urllib.error.HTTPError("https://x", 503, "unavailable", {}, None), 75, "WAITING"),
+    (urllib.error.HTTPError("https://x", 404, "not found", {}, None), 1, "ERROR"),
+    (ValueError("bad digest"), 1, "ERROR"),
+])
+def test_only_passing_trouble_is_retried_quietly(tmp_path, monkeypatch, capsys, error, status, word):
+    def fail(**_):
+        raise error
+    monkeypatch.setitem(m["main"].__globals__, "discover", fail)
+    monkeypatch.setattr("sys.argv", ["discover", "--out", str(tmp_path)])
+    assert m["main"]() == status
+    assert capsys.readouterr().err.startswith(f"{word}: Release discovery: ")

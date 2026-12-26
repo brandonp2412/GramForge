@@ -54,7 +54,7 @@ matrix_send() {
 }
 
 handle_update_failure() {
-  local kind="${1:-update}" fingerprint previous message payload title target
+  local kind="${1:-update}" fingerprint previous message payload title target details
   # Avoid duplicate alerts for the same incompatibility when APKtool's
   # temporary paths and timing information change between retry attempts.
   local errors upstream candidate discovery_failed=false
@@ -72,6 +72,8 @@ handle_update_failure() {
   else
     fingerprint="$(tail -n 12 "$LOG_FILE" | sha256sum | awk '{print $1}')"
   fi
+  # A crash may leave no ERROR line; report the end of the log instead of nothing.
+  details="$(printf '%s' "${errors:-$(tail -n 8 "$LOG_FILE")}" | tail -n 8 | head -c 2400)"
   previous="$(cat "$FAILURE_STATE" 2>/dev/null || true)"
   if [[ "$fingerprint" != "$previous" ]]; then
     if [[ "$kind" == patch ]]; then
@@ -80,12 +82,16 @@ handle_update_failure() {
         title="GramForge release needs attention"
         target="${candidate:-unknown}"
         message="HushGram $target could not be verified. Existing installed app unchanged.
-$(grep '^ERROR:' "$LOG_FILE" | tail -n 8 | head -c 2400)"
+$details"
       else
         target="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' .update-state 2>/dev/null || true)"
         message="HushGram ${target:-unknown} could not be patched. Existing installed app unchanged.
-$(grep '^ERROR:' "$LOG_FILE" | tail -n 8 | head -c 2400)"
+$details"
       fi
+    elif [[ "$kind" == waiting ]]; then
+      title="GramForge update is stuck waiting"
+      message="Still retrying every run. Existing installed app unchanged.
+$details"
     else
       title="GramForge update needs attention"
       message="$(tail -n 8 "$LOG_FILE" | head -c 3000)"
@@ -158,6 +164,7 @@ FAILURE_STATE=".cron-failure-state"
 NOTIFY_STATE=".cron-notify-state"
 NOTIFY_METADATA=".cron-notify-metadata"
 ADB_INSTALL_STATE=".cron-adb-install-state"
+WAITING_STATE=".cron-waiting-since"
 
 fail_adb_install() {
   local message="$1"
@@ -193,7 +200,24 @@ fi
 notified_release_tag="$(awk -F= '$1 == "HUSHGRAM_TAG" { print $2 }' "$NOTIFY_METADATA" 2>/dev/null || true)"
 notified_patches_tag="$(awk -F= '$1 == "CUSTOM_PATCHES_VERSION" { print $2 }' "$NOTIFY_METADATA" 2>/dev/null || true)"
 
-if ! ./update-apps.sh >"$LOG_FILE" 2>&1; then
+update_status=0
+./update-apps.sh >"$LOG_FILE" 2>&1 || update_status=$?
+if [[ "$update_status" == 75 ]]; then
+  # A download source is behind or offline. The timer retries, so only speak up
+  # when it has lasted long enough that it will probably not fix itself.
+  waiting_since="$(cat "$WAITING_STATE" 2>/dev/null || true)"
+  if [[ ! "$waiting_since" =~ ^[0-9]+$ ]]; then
+    waiting_since="$(date +%s)"
+    printf '%s\n' "$waiting_since" >"$WAITING_STATE"
+  fi
+  if (( $(date +%s) - waiting_since >= ${GRAMFORGE_WAIT_ALERT_SECONDS:-259200} )); then
+    sed -i 's/^WAITING:/ERROR:/' "$LOG_FILE"
+    handle_update_failure waiting
+  fi
+  exit 0
+fi
+rm -f "$WAITING_STATE"
+if [[ "$update_status" != 0 ]]; then
   handle_update_failure patch
   exit 1
 fi

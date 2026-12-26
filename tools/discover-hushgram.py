@@ -2,12 +2,13 @@
 """Discover and stage HushGram releases; never install or modify production state."""
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
 import re
-import tempfile
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import zipfile
@@ -27,9 +28,8 @@ REQUIRED = {
     "Hide the Reels tab", "Start on x86 devices", "Remove build expired popup",
     "Restore trust on re-signed builds",
 }
-VERSION = "459.0.0.47.68"
-BUILD = "386513489"
-MIN_CUSTOM_VERSION = (2, 0, 2)  # first released bundle with the 457 native ports; still valid for 459
+MIN_CUSTOM_VERSION = (2, 0, 2)  # first released bundle with the 457 native ports
+UNAVAILABLE = 75  # EX_TEMPFAIL: the network or GitHub is down, try again later
 
 def get_json(url):
     request = urllib.request.Request(url, headers={"User-Agent": "GramForge/1", "Accept": "application/json"})
@@ -65,28 +65,34 @@ def fetch_bytes(url):
     with urllib.request.urlopen(req, timeout=90) as response:
         return response.read()
 
-def validate_receipt(receipt, bundle, version=VERSION, build=BUILD):
+def version_key(version):
+    return tuple(map(int, version.split(".")))
+
+def validate_receipt(receipt, bundle):
+    """Return the newest Instagram release upstream validated with every patch GramForge needs."""
     release = receipt["release"]
     b = receipt["bundle"]
     if release["tag"] != bundle["tag"] or b["file"] != bundle["name"] or b["sha256"].lower() != bundle["sha256"] or b["sizeBytes"] != bundle["size"]:
         raise ValueError("Release receipt does not match the bundle asset")
-    targets = [x for x in receipt["targets"] if x["source"]["package"] == "com.instagram.android" and x["source"]["versionName"] == version and str(x["source"]["versionCode"]) == build and not x["source"].get("forced", False)]
-    if len(targets) != 1:
-        supported = sorted({
-            f"{x['source']['versionName']} ({x['source']['versionCode']})"
-            for x in receipt["targets"]
-            if x["source"]["package"] == "com.instagram.android" and not x["source"].get("forced", False)
-        })
-        raise ValueError(
-            f"HushGram {bundle['tag']} does not uniquely validate pinned Instagram {version} ({build}); "
-            f"upstream validated targets: {', '.join(supported) or 'none'}. "
-            "New stock and local patch compatibility validation are required."
-        )
-    applied = {x["name"] for x in targets[0]["patches"] if x.get("applied") is True}
-    missing = REQUIRED - applied
-    if missing:
-        raise ValueError("Upstream receipt missing required patches: " + ", ".join(sorted(missing)))
-    return {"version": version, "build": build, "source_commit": release["commit"], "patcher_version": receipt["toolchain"]["patcherVersion"]}
+    builds, reasons = {}, []
+    for target in receipt["targets"]:
+        source = target["source"]
+        version, build = source["versionName"], str(source["versionCode"])
+        if source["package"] != "com.instagram.android" or source.get("forced", False):
+            continue
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version) or not re.fullmatch(r"[0-9]+", build):
+            raise ValueError(f"Upstream receipt has an invalid Instagram version: {version} ({build})")
+        missing = REQUIRED - {x["name"] for x in target["patches"] if x.get("applied") is True}
+        if missing:
+            reasons.append(f"{version} ({build}) lacks required patches: {', '.join(sorted(missing))}")
+        else:
+            builds.setdefault(version, set()).add(build)
+    if not builds:
+        raise ValueError(f"HushGram {bundle['tag']} validates no usable Instagram release: "
+                         + ("; ".join(reasons) or "no Instagram targets"))
+    version = max(builds, key=version_key)
+    # A version has one build per architecture; fetch-stock.py insists on arm64.
+    return {"version": version, "builds": sorted(builds[version]), "source_commit": release["commit"], "patcher_version": receipt["toolchain"]["patcherVersion"]}
 
 def atomic_write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -172,7 +178,7 @@ def discover(get=get_json, fetch=fetch_bytes, report_candidate=lambda tag: None,
     repo, suffix = REPOS["custom"]
     assets["custom"] = select_asset(get(f"https://api.github.com/repos/{repo}/releases/latest"), repo, suffix)
     if tuple(map(int, assets["custom"]["tag"][1:].split("."))) < MIN_CUSTOM_VERSION:
-        raise ValueError(f"Custom patch bundle {assets['custom']['tag']} predates validated Instagram {VERSION} support")
+        raise ValueError(f"Custom patch bundle {assets['custom']['tag']} is older than the minimum supported release")
     assets["cli"] = select_cli(target["patcher_version"], get, load)
     return {"schema": 1, "status": "discovered-not-approved", "assets": assets, "target": target, "receipt": receipt_asset}
 
@@ -202,7 +208,15 @@ def main():
             load=(lambda role, asset: cached_asset(out, role, asset, fetch_bytes)) if args.download else None,
         )
         stage(out, manifest, args.download)
-    except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError) as exc:
+    except urllib.error.HTTPError as exc:
+        # 404 is an upstream mistake; rate limits and server errors pass by themselves.
+        temporary = exc.code in (403, 408, 429) or exc.code >= 500
+        print(f"{'WAITING' if temporary else 'ERROR'}: Release discovery: {exc} ({exc.url})", file=sys.stderr)
+        return UNAVAILABLE if temporary else 1
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as exc:
+        print(f"WAITING: Release discovery: {exc}", file=sys.stderr)
+        return UNAVAILABLE
+    except (ValueError, KeyError, TypeError, OSError) as exc:
         print(f"ERROR: Release discovery: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(manifest, indent=2))

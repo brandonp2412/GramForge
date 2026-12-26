@@ -18,6 +18,7 @@ config.env
 .cron-notify-metadata
 .gramforge-update.lock
 .cron-adb-install-state*
+.cron-waiting-since
 *.log
 
 # Downloaded/generated application artifacts

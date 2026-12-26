@@ -15,7 +15,7 @@ stock="$(realpath "$1")"
 mkdir -p "$2"
 out="$(realpath "$2")"
 [[ "$out" != "$root" && "$out" != "$root/"* ]] || { echo "Refusing any repository output directory" >&2; exit 2; }
-for helper in assets/smali/not-interested/NotInterestedTapper.smali 'assets/smali/not-interested/NotInterestedTapper$1.smali'; do
+for helper in assets/smali/not-interested/NotInterestedTapper.smali 'assets/smali/not-interested/NotInterestedTapper$1.smali' assets/smali/direct-requests/DirectRequestsHeaderFilter.smali; do
   [[ -f "$helper" ]] || { echo "Missing required helper: $helper" >&2; exit 2; }
 done
 work="$(mktemp -d "$out/work.XXXXXX")"
@@ -23,10 +23,10 @@ echo "Build work directory: $work"
 release_dir="$(realpath "${GRAMFORGE_RELEASE_DIR:-$HOME/.cache/gramforge/releases}")"
 manifest="$release_dir/release.json"
 [[ -f "$manifest" ]] || { echo "ERROR: verified release manifest missing." >&2; exit 1; }
-jq -e '.schema == 1 and .target.version == "459.0.0.47.68" and .target.build == "386513489"' "$manifest" >/dev/null
-custom_tag="$(jq -er '.assets.custom.tag' "$manifest")"
-[[ "$custom_tag" =~ ^v[0-9]+([.][0-9]+)+$ ]]
-[[ "$(printf '%s\n' v2.0.2 "$custom_tag" | sort -V | head -n 1)" == v2.0.2 ]]
+jq -e '.schema == 1 and (.target.builds | length > 0)' "$manifest" >/dev/null
+version="$(jq -er '.target.version' "$manifest")"
+[[ "$version" =~ ^[0-9]+([.][0-9]+)+$ ]]
+mapfile -t builds < <(jq -er '.target.builds[]' "$manifest")
 asset() {
   local role="$1" name digest path
   name="$(jq -er --arg r "$role" '.assets[$r].name' "$manifest")"
@@ -49,25 +49,16 @@ apktool="$(realpath "$(./tools/ensure-apktool.sh)")"
 sdk="${ANDROID_HOME:-/opt/android-sdk}"
 apksigner="${APKSIGNER:-$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)}"
 [[ -x "$apksigner" ]]
-echo "095a62b366f3f5a66a5479317661a093957af686f9637f8c3e62b32862ff4d14  $stock" | sha256sum -c
-# Check every original split before merging. Never accept an unsigned input.
-python3 - "$stock" "$work/original" <<'PYVERIFY'
-import pathlib, sys, zipfile
-root=pathlib.Path(sys.argv[2]); root.mkdir()
-with zipfile.ZipFile(sys.argv[1]) as z:
-    names=[n for n in z.namelist() if n.endswith(".apk")]
-    assert names and len({pathlib.Path(n).name for n in names})==len(names)
-    for name in names: (root/pathlib.Path(name).name).write_bytes(z.read(name))
-PYVERIFY
-for split in "$work/original/"*.apk; do
-  certs="$("$apksigner" verify --print-certs "$split")"
-  grep -Eq 'certificate SHA-256 digest: (3a10c50c18ba937506c2875e9047be74f8fd8b86fae2ff9feaa50a81fcb4c014|5f3e50f435583c9ae626302a71f7340044087a7e2c60adacfc254205a993e305)' <<< "$certs"
-done
+# Every split must be Meta's own, of exactly the version HushGram validated.
+build_args=()
+for build in "${builds[@]}"; do build_args+=(--build "$build"); done
+python3 tools/fetch-stock.py --verify "$stock" --version "$version" "${build_args[@]}"
 "$java_bin" -jar APKEditor.jar m -i "$stock" -o "$work/stock.apk"
 stock_info="$("$java_bin" -jar APKEditor.jar info -i "$work/stock.apk")"
 grep -Fx 'package="com.instagram.android"' <<< "$stock_info"
-grep -Fx 'VersionName="459.0.0.47.68"' <<< "$stock_info"
-grep -Fx 'VersionCode="386513489"' <<< "$stock_info"
+grep -Fx "VersionName=\"$version\"" <<< "$stock_info"
+build="$(sed -nE 's/^VersionCode="([0-9]+)"$/\1/p' <<< "$stock_info")"
+[[ " ${builds[*]} " == *" $build "* ]] || { echo "ERROR: merged stock build changed." >&2; exit 1; }
 "$java_bin" -jar "$apktool" d -f -p "$work/framework" -o "$work/stock-decoded" "$work/stock.apk"
 for patch in patch-reels-actions patch-reels-not-interested patch-comment-filter patch-message-requests-link patch-notification-prompts; do
   python3 "tools/$patch.py" "$work/stock-decoded"
@@ -94,9 +85,9 @@ for patch in "${patches[@]}"; do args+=(-e "$patch"); done
   -p "$custom_bundle" \
   -r "$out/patch-report.json" -o "$work/hush.apk"
 expected="$(printf '%s\n' "${patches[@]}" "${extra_expected[@]}" | jq -R . | jq -s 'sort')"
-jq -e --argjson expected "$expected" '
+jq -e --argjson expected "$expected" --arg version "$version" '
   .success == true and .failedPatches == []
-  and .packageName == "com.instagram.android" and .packageVersion == "459.0.0.47.68"
+  and .packageName == "com.instagram.android" and .packageVersion == $version
   and (.appliedPatches | sort) == $expected
   and ([.stepResults[] | select(.success != true)] | length == 0)
   and (["PATCHING","REBUILDING","SIGNING"] - [.stepResults[].step] | length == 0)
@@ -126,7 +117,7 @@ fi
 "$apksigner" verify "$work/final.apk"
 final_info="$("$java_bin" -jar APKEditor.jar info -i "$work/final.apk")"
 grep -Fx "package=\"$expected_package\"" <<< "$final_info"
-grep -Fx 'VersionName="459.0.0.47.68"' <<< "$final_info"
-grep -Fx 'VersionCode="386513489"' <<< "$final_info"
+grep -Fx "VersionName=\"$version\"" <<< "$final_info"
+grep -Fx "VersionCode=\"$build\"" <<< "$final_info"
 mv "$work/final.apk" "$out/gramforge.apk"
 echo "Verified $mode candidate: $out/gramforge.apk"

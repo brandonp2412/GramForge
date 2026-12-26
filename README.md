@@ -22,7 +22,7 @@ chmod 600 ~/.config/gramforge/config.env
 ./update-apps.sh
 ```
 
-Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Place the verified Instagram 459.0.0.47.68 (386513489) stock XAPK at `~/.cache/gramforge/stock/instagram-stock.xapk` (or set `GRAMFORGE_STOCK_XAPK`). The updater verifies the archive digest, every split certificate, the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Release builds ship with HushGram's Debug logging off; set `GRAMFORGE_DEBUG_LOGGING=true` for a personal debugging build. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
+Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin its existing certificate digest with `GRAMFORGE_EXPECTED_SIGNER_SHA256`. Stock Instagram is downloaded for you: the exact version and arm64 build named in HushGram's release receipt, accepted only if every split is signed by Meta (set `GRAMFORGE_STOCK_XAPK` to use your own copy, which gets the same checks). The updater also verifies the release receipt, patch bundle digests, and the exact applied patch report before signing. Configure navigation with the `HIDE_*` options. Release builds ship with HushGram's Debug logging off; set `GRAMFORGE_DEBUG_LOGGING=true` for a personal debugging build. Signed APKs are saved in `apk/`. Builds fail if upstream changes invalidate a patch.
 
 ## Automatic updates
 
@@ -30,6 +30,18 @@ Set `GRAMFORGE_KEYSTORE` to a private keystore outside the repository and pin it
 
 For private ADB delivery, set `GRAMFORGE_ADB_SERIAL`, `GRAMFORGE_ADB_EXPECTED_MODEL`, and `GRAMFORGE_ADB_ONLY=true`. Installs preserve app data and retry if the device is unavailable or active; delivery requires a confirmed screen-off, asleep/dozing state.
 
+If a download source is offline or does not have the new version yet, the updater keeps retrying quietly and sends one notification after three days (`GRAMFORGE_WAIT_ALERT_SECONDS`).
+
+### New Instagram versions
+
+Instagram renames its internals every release, so the patches in `tools/` look for what stays the same: resource names, preference strings, unobfuscated classes and the shape of the code. If a feature was rewritten and its patch can no longer identify it with certainty, the build stops and the installed app stays as it is.
+
+To check the patches against real releases, decode some with Apktool and run:
+
+```bash
+GRAMFORGE_STOCK_CORPUS=/path/to/decoded-releases python3 -m pytest tests/test_stock_corpus.py
+```
+
 Keep keys, tokens, device identifiers, and host-specific settings in the local configuration—never in Git.
 
-GramForge downloads [instagram-patches](https://github.com/brandonp2412/instagram-patches/releases/latest) separately from HushGram. HushGram supplies recommendations filtering and navigation; the custom bundle supplies notification prompt suppression and Reel author-comment filtering. Local patches preserve the remaining GramForge features. A new stock version requires explicit compatibility validation; unsupported releases fail closed with the candidate release and supported stock versions in the error. GramForge selects a digest-verified stable Morphe desktop CLI by its embedded patcher version, not its desktop release tag (checking the ten most recent releases if latest differs).
+GramForge downloads [instagram-patches](https://github.com/brandonp2412/instagram-patches/releases/latest) separately from HushGram. HushGram supplies recommendations filtering and navigation; the custom bundle supplies notification prompt suppression and Reel author-comment filtering. Local patches preserve the remaining GramForge features. New Instagram versions are picked up without code changes (see below). GramForge selects a digest-verified stable Morphe desktop CLI by its embedded patcher version, not its desktop release tag (checking the ten most recent releases if latest differs).

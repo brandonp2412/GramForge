@@ -2,15 +2,14 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
-import zipfile
+from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-STOCK_SHA = "095a62b366f3f5a66a5479317661a093957af686f9637f8c3e62b32862ff4d14"
+VERSION, BUILD = "460.0.0.45.74", "386614099"
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -24,7 +23,7 @@ def setup(tmp_path):
     stock = tmp_path / "stock.xapk"
     stock.write_bytes(b"test stock")
     releases = tmp_path / "releases"
-    manifest = {"target": {"version": "459.0.0.47.68", "build": "386513489"}, "assets": {}}
+    manifest = {"target": {"version": VERSION, "builds": [BUILD]}, "assets": {}}
     for role in ("hushgram", "custom", "cli"):
         folder = releases / role
         folder.mkdir(parents=True)
@@ -33,12 +32,18 @@ def setup(tmp_path):
         manifest["assets"][role] = {"name": "bundle.jar", "sha256": digest(data), "tag": "v2.0.2"}
     (releases / "release.json").write_text(json.dumps(manifest))
     update = repo / "update-apps.sh"
-    # Only replace the test fixture's stock fingerprint, leaving the actual pipeline intact.
-    update.write_text((ROOT / "update-apps.sh").read_text().replace(STOCK_SHA, digest(stock.read_bytes())))
+    shutil.copy(ROOT / "update-apps.sh", update)
     update.chmod(0o755)
     shutil.copytree(ROOT / "lib", repo / "lib")
     shutil.copytree(ROOT / "tools", repo / "tools")
     shutil.copytree(ROOT / "assets", repo / "assets")
+    (repo / "tools/fetch-stock.py").write_text("""import os, sys
+with open(".test-fetch-args", "a") as log: log.write(" ".join(sys.argv[1:]) + "\\n")
+status = int(os.environ.get("TEST_FETCH_STATUS", "0"))
+if status: print("WAITING: not yet", file=sys.stderr)
+else: print(os.environ["TEST_STOCK"])
+sys.exit(status)
+""")
     (repo / "APKEditor.jar").write_bytes(b"test editor")
     build = repo / "build-instagram.sh"
     build.write_text("""#!/usr/bin/env bash
@@ -56,7 +61,7 @@ printf '{}' > "$2/patch-report.json"
         "GRAMFORGE_CONFIG_FILE": "/dev/null",
         "GRAMFORGE_SKIP_UPDATE_CHECK": "true",
         "GRAMFORGE_RELEASE_DIR": str(releases),
-        "GRAMFORGE_STOCK_XAPK": str(stock),
+        "TEST_STOCK": str(stock),
         "GRAMFORGE_BUILD_TMPDIR": str(cache),
         "GRAMFORGE_EXPECTED_SIGNER_SHA256": "a" * 64,
         "HOME": str(tmp_path),
@@ -68,7 +73,7 @@ def run_update(repo, env):
 
 def test_atomic_promotion_and_no_repeat(setup):
     repo, env, _ = setup
-    out = repo / "apk/instagram-patched-459.0.0.47.68.apk"
+    out = repo / "apk/instagram-patched-460.0.0.45.74.apk"
     out.parent.mkdir()
     out.write_bytes(b"old production")
     (repo / ".patched-app-state").write_text("INSTAGRAM_PATCH_PROFILE=old\n")
@@ -82,7 +87,7 @@ def test_bad_asset_and_build_failure_preserve_existing(setup):
     repo, env, releases = setup
     assert run_update(repo, env).returncode == 0
     state = (repo / ".patched-app-state").read_bytes()
-    out = repo / "apk/instagram-patched-459.0.0.47.68.apk"
+    out = repo / "apk/instagram-patched-460.0.0.45.74.apk"
     original = out.read_bytes()
     asset = releases / "custom/bundle.jar"
     asset.write_bytes(b"tampered")
@@ -104,22 +109,42 @@ def test_concurrent_updates_only_build_once(setup):
     assert first.returncode == second.returncode == 0
     assert (repo / ".test-build-count").read_text().splitlines() == ["build"]
 
-def test_reject_stock_digest_mismatch(setup):
+def test_stock_is_requested_for_exactly_the_validated_release(setup):
     repo, env, _ = setup
-    Path(env["GRAMFORGE_STOCK_XAPK"]).write_bytes(b"not the stock APK")
-    assert run_update(repo, env).returncode != 0
+    assert run_update(repo, env).returncode == 0
+    args = (repo / ".test-fetch-args").read_text()
+    assert f"--version {VERSION} --build {BUILD} --cache {env['HOME']}/.cache/gramforge/stock" in args
+    # Up to date: no reason to look at the stock archive again.
+    assert run_update(repo, env).returncode == 0
+    assert (repo / ".test-fetch-args").read_text() == args
+
+@pytest.mark.parametrize("status, expected", [(75, 75), (1, 1)])
+def test_missing_stock_never_builds(setup, status, expected):
+    repo, env, _ = setup
+    assert run_update(repo, env | {"TEST_FETCH_STATUS": str(status)}).returncode == expected
     assert not (repo / ".test-build-count").exists()
 
-def test_reject_stale_custom_release_and_wrong_build(setup):
+def test_new_instagram_release_needs_no_code_change(setup):
     repo, env, releases = setup
-    manifest_path = releases / "release.json"
-    manifest = json.loads(manifest_path.read_text())
-    manifest["assets"]["custom"]["tag"] = "v2.0.1"
-    manifest_path.write_text(json.dumps(manifest))
-    assert run_update(repo, env).returncode != 0
-    assert not (repo / ".test-build-count").exists()
-    manifest["assets"]["custom"]["tag"] = "v2.0.2"
-    manifest["target"]["build"] = "386214574"
-    manifest_path.write_text(json.dumps(manifest))
+    assert run_update(repo, env).returncode == 0
+    path = releases / "release.json"
+    manifest = json.loads(path.read_text())
+    manifest["target"] = {"version": "470.0.0.1.2", "builds": ["390000001"]}
+    path.write_text(json.dumps(manifest))
+    assert run_update(repo, env).returncode == 0
+    assert (repo / "apk/instagram-patched-470.0.0.1.2.apk").is_file()
+    assert "INSTAGRAM_VERSION=470.0.0.1.2" in (repo / ".patched-app-state").read_text()
+    # Going back would need the app's data erased.
+    manifest["target"] = {"version": VERSION, "builds": [BUILD]}
+    manifest["assets"]["hushgram"]["tag"] = "v2.0.3"
+    path.write_text(json.dumps(manifest))
+    result = run_update(repo, env)
+    assert result.returncode == 1 and "older than the current 470.0.0.1.2" in result.stderr
+
+@pytest.mark.parametrize("target", [{"version": "1.0; id", "builds": [BUILD]}, {"version": VERSION, "builds": []}])
+def test_reject_malformed_target(setup, target):
+    repo, env, releases = setup
+    path = releases / "release.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"target": target}))
     assert run_update(repo, env).returncode != 0
     assert not (repo / ".test-build-count").exists()

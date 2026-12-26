@@ -1,69 +1,55 @@
 #!/usr/bin/env python3
-"""Suppress Instagram notification permission prompts on Instagram 458 and 459."""
+"""Suppress Instagram's own prompts asking to turn notifications on.
 
-import sys
+The code deciding whether to prompt reads two preferences that keep their
+names. Some builds have it as a yes/no method and others do it inside the
+method that shows the prompt, so both forms are handled.
+"""
+from __future__ import annotations
+
+import argparse
 from pathlib import Path
 
+from smali_match import Edits, PatchMismatch, methods_using_string, signature, stub
 
-class PatchMismatch(RuntimeError):
-    pass
-
-
-METHOD_SIGNATURE = (
-    ".method public static final "
-    "A01(Landroid/content/Context;Lcom/instagram/common/session/UserSession;"
-    "Ljava/lang/String;)Z"
-)
+NOTE = "GramForge notification prompts suppressed"
+PREFERENCES = ("preference_has_allowed_push_system_dialog",
+               "preference_has_asked_push_permission_recently_in_nux")
+SURFACES = ('"direct_inbox"', '"notification_feed"')
+SESSION = "Lcom/instagram/common/session/UserSession;"
+CONTEXTS = ("Landroid/content/Context;", "Landroid/app/Activity;")
+BODIES = {"Z": "    const/4 v0, 0x0\n\n    return v0", "V": "    return-void"}
 
 
 def patch(root: Path, *, check: bool = False) -> list[str]:
-    if not root.is_dir():
-        raise PatchMismatch(f"decoded APK directory not found: {root}")
-
-    # Instagram 459 renamed the owner; pick the class that holds the method.
-    for version, owner in (("459", "07Uu"), ("458", "03FF")):
-        paths = list(root.glob(f"smali*/X/{owner}.smali"))
-        if len(paths) == 1 and METHOD_SIGNATURE in paths[0].read_text():
-            break
-    if len(paths) != 1:
-        raise PatchMismatch("458 notification prompt owner changed")
-
-    path = paths[0]
-    source = path.read_text()
-    lines = source.splitlines()
-    marker = next((i for i, line in enumerate(lines)
-                   if line.strip() == METHOD_SIGNATURE), None)
-    if marker is None:
-        raise PatchMismatch(f"{version} notification prompt method changed")
-
-    end = next((i for i in range(marker + 1, len(lines))
-                if lines[i].strip() == ".end method"), None)
-    if end is None:
-        raise PatchMismatch(f"{version} notification prompt method body changed")
-
-    block = lines[marker:end + 1]
-    locals_line = next((line for line in block if line.strip().startswith(".locals ")), None)
-    if locals_line is None or "preference_has_allowed_push_system_dialog" not in "\n".join(block):
-        raise PatchMismatch(f"{version} notification prompt contract changed")
-    if "GramForge notification prompts suppressed" in source:
-        raise PatchMismatch(f"{version} notification prompts already applied")
-
-    replacement = [
-        METHOD_SIGNATURE,
-        "    .locals 1",
-        "",
-        "    # GramForge notification prompts suppressed",
-        "    const/4 v0, 0x0",
-        "    return v0",
-        ".end method",
-    ]
+    allowed, asked = (methods_using_string(root, name) for name in PREFERENCES)
+    gates = {
+        key: method for key, method in allowed.items()
+        if key in asked and any(surface in method for surface in SURFACES)
+        and SESSION in signature(method)[1] and signature(method)[1].startswith(CONTEXTS)
+        and signature(method)[2] in BODIES
+    }
+    if not gates:
+        raise PatchMismatch("the notification prompt decision was not found")
+    edits = Edits()
+    for (path, _), method in gates.items():
+        edits.replace(path, method, stub(method, BODIES[signature(method)[2]], NOTE), "notification prompt")
     if not check:
-        lines[marker:end + 1] = replacement
-        path.write_text("\n".join(lines) + "\n")
+        edits.commit()
     return ["notification prompts"]
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("decoded_apk", type=Path)
+    parser.add_argument("--check", action="store_true", help="validate without changing smali")
+    args = parser.parse_args()
+    try:
+        patch(args.decoded_apk, check=args.check)
+    except PatchMismatch as exc:
+        parser.exit(1, f"ERROR: Notification prompt patch incompatible with this Instagram build: {exc}\n")
+    print(f"GramForge notification prompts {'verified' if args.check else 'suppressed'}")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: patch-notification-prompts.py DECODED_APK_DIR")
-    patch(Path(sys.argv[1]))
+    main()
