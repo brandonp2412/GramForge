@@ -252,10 +252,11 @@ if [[ -n "$adb_serial" ]]; then
     [[ "$model" == "$adb_expected_model" ]] || fail_adb_install 'ADB install failed: configured target is offline or its model does not match.'
     # Do not replace an app while the user might be interacting with the device.
     # Unknown device state also defers; preserve the install checkpoint for retry.
+    # mScreenOnFully is no use here: Always On Display keeps it true while asleep.
     power="$(timeout 10s adb -s "$adb_serial" shell dumpsys power 2>/dev/null || true)"
     window="$(timeout 10s adb -s "$adb_serial" shell dumpsys window 2>/dev/null || true)"
     if ! grep -Eq '^[[:space:]]*mWakefulness=(Asleep|Dozing)[[:space:]]*$' <<< "$power" ||
-       ! grep -Fq 'mScreenOnFully=false' <<< "$window"; then
+       ! grep -Eq '(^|[[:space:]])mAwake=false([[:space:]]|$)' <<< "$window"; then
       printf '%s\n' 'ADB install deferred: device is active or idle state is unknown.' >> "$LOG_FILE"
       exit 0
     fi
