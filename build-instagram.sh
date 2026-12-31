@@ -15,7 +15,7 @@ stock="$(realpath "$1")"
 mkdir -p "$2"
 out="$(realpath "$2")"
 [[ "$out" != "$root" && "$out" != "$root/"* ]] || { echo "Refusing any repository output directory" >&2; exit 2; }
-for helper in assets/smali/not-interested/NotInterestedTapper.smali 'assets/smali/not-interested/NotInterestedTapper$1.smali' assets/smali/direct-requests/DirectRequestsHeaderFilter.smali; do
+for helper in assets/smali/not-interested/NotInterestedTapper.smali 'assets/smali/not-interested/NotInterestedTapper$Session.smali' 'assets/smali/not-interested/NotInterestedTapper$Session$1.smali' assets/smali/direct-requests/DirectRequestsHeaderFilter.smali; do
   [[ -f "$helper" ]] || { echo "Missing required helper: $helper" >&2; exit 2; }
 done
 work="$(mktemp -d "$out/work.XXXXXX")"

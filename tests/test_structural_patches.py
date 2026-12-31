@@ -419,3 +419,16 @@ def test_register_writes_count_wide_pairs():
     body = "    move-result-object v7\n    const-wide/16 v6, 0x0\n    iput-object v7, p0, LX/a;->b:I\n    add-int/lit8 v7, v1, 0x1\n    add-long/2addr v6, v2\n    if-eqz v7, :a\n"
     assert writes(body, "v7") == 4
     assert writes(body, "v6") == 2
+
+
+def test_not_interested_menu_is_hidden_before_it_is_drawn():
+    """The tapper must hide Instagram's menu in a pre-draw pass, not poll after it shows."""
+    module = PATCHES["reels-not-interested"]
+    shipped = sorted(p.name for p in Path(module["ASSETS"]).glob("NotInterestedTapper*.smali"))
+    assert shipped == sorted(module["TAPPER"])
+    session = (Path(module["ASSETS"]) / "NotInterestedTapper$Session.smali").read_text()
+    assert ".implements Landroid/view/ViewTreeObserver$OnPreDrawListener;" in session
+    assert "Landroid/view/ViewTreeObserver;->addOnPreDrawListener" in session
+    assert "Landroid/view/View;->setAlpha(F)V" in session
+    source = (ROOT / "tools/android/NotInterestedTapper.java").read_text()
+    assert "implements ViewTreeObserver.OnPreDrawListener" in source

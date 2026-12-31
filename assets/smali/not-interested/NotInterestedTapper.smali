@@ -3,7 +3,21 @@
 .source "NotInterestedTapper.java"
 
 
+# annotations
+.annotation system Ldalvik/annotation/MemberClasses;
+    value = {
+        Lcom/gramforge/NotInterestedTapper$Session;
+    }
+.end annotation
+
+
 # static fields
+.field private static final FIND_MS:J = 0x5dcL
+
+.field private static final LEAVE_MS:J = 0x4b0L
+
+.field private static final OPEN_MS:J = 0x9c4L
+
 .field private static final TAG:Ljava/lang/String; = "GramForge"
 
 .field private static final TARGET:Ljava/lang/String; = "Not interested"
@@ -13,89 +27,49 @@
 .method private constructor <init>()V
     .locals 0
 
-    .line 21
+    .line 43
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
 .end method
 
-.method static synthetic access$000(Landroid/view/View;)Z
+.method static synthetic access$400(Landroid/view/View;Landroid/view/View;)Z
     .locals 0
 
-    .line 18
-    invoke-static {p0}, Lcom/gramforge/NotInterestedTapper;->tap(Landroid/view/View;)Z
+    .line 33
+    invoke-static {p0, p1}, Lcom/gramforge/NotInterestedTapper;->contains(Landroid/view/View;Landroid/view/View;)Z
 
     move-result p0
 
     return p0
 .end method
 
-.method static synthetic access$100(Landroid/view/View;)Z
+.method static synthetic access$500(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
     .locals 0
 
-    .line 18
-    invoke-static {p0}, Lcom/gramforge/NotInterestedTapper;->scrollActionSheet(Landroid/view/View;)Z
-
-    move-result p0
-
-    return p0
-.end method
-
-.method private static actionSheet(Landroid/app/Activity;)Landroid/view/View;
-    .locals 4
-
-    .line 81
-    invoke-virtual {p0}, Landroid/app/Activity;->getPackageName()Ljava/lang/String;
-
-    move-result-object v0
-
-    .line 82
-    invoke-virtual {p0}, Landroid/app/Activity;->getResources()Landroid/content/res/Resources;
-
-    move-result-object v1
-
-    const-string v2, "action_sheet_container"
-
-    const-string v3, "id"
-
-    invoke-virtual {v1, v2, v3, v0}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
-
-    move-result v0
-
-    .line 83
-    const/4 v1, 0x0
-
-    if-nez v0, :cond_0
-
-    move-object p0, v1
-
-    goto :goto_0
-
-    :cond_0
-    invoke-virtual {p0, v0}, Landroid/app/Activity;->findViewById(I)Landroid/view/View;
+    .line 33
+    invoke-static {p0, p1}, Lcom/gramforge/NotInterestedTapper;->call(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
 
     move-result-object p0
 
-    .line 84
-    :goto_0
-    if-eqz p0, :cond_1
+    return-object p0
+.end method
 
-    invoke-virtual {p0}, Landroid/view/View;->isShown()Z
+.method static synthetic access$600(Ljava/lang/Object;I)Landroid/app/Dialog;
+    .locals 0
 
-    move-result v0
+    .line 33
+    invoke-static {p0, p1}, Lcom/gramforge/NotInterestedTapper;->dialog(Ljava/lang/Object;I)Landroid/app/Dialog;
 
-    if-eqz v0, :cond_1
+    move-result-object p0
 
-    move-object v1, p0
-
-    :cond_1
-    return-object v1
+    return-object p0
 .end method
 
 .method private static activityOf(Landroid/content/Context;)Landroid/app/Activity;
     .locals 2
 
-    .line 48
+    .line 359
     const/4 v0, 0x0
 
     :goto_0
@@ -105,7 +79,7 @@
 
     if-eqz p0, :cond_3
 
-    .line 49
+    .line 360
     instance-of v1, p0, Landroid/app/Activity;
 
     if-eqz v1, :cond_0
@@ -114,7 +88,7 @@
 
     return-object p0
 
-    .line 50
+    .line 361
     :cond_0
     instance-of v1, p0, Landroid/content/ContextWrapper;
 
@@ -122,7 +96,7 @@
 
     goto :goto_1
 
-    .line 51
+    .line 362
     :cond_1
     move-object v1, p0
 
@@ -132,23 +106,23 @@
 
     move-result-object v1
 
-    .line 52
+    .line 363
     if-ne v1, p0, :cond_2
 
     goto :goto_1
 
-    .line 53
+    .line 364
     :cond_2
     nop
 
-    .line 48
+    .line 359
     add-int/lit8 v0, v0, 0x1
 
     move-object p0, v1
 
     goto :goto_0
 
-    .line 55
+    .line 366
     :cond_3
     :goto_1
     const/4 p0, 0x0
@@ -159,14 +133,14 @@
 .method private static call(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
     .locals 4
 
-    .line 59
+    .line 370
     const/4 v0, 0x0
 
     if-nez p0, :cond_0
 
     return-object v0
 
-    .line 61
+    .line 372
     :cond_0
     :try_start_0
     invoke-virtual {p0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
@@ -181,7 +155,7 @@
 
     move-result-object p1
 
-    .line 62
+    .line 373
     new-array v1, v2, [Ljava/lang/Object;
 
     invoke-virtual {p1, p0, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
@@ -193,7 +167,7 @@
 
     return-object p0
 
-    .line 63
+    .line 374
     :catch_0
     move-exception p0
 
@@ -202,24 +176,75 @@
     :catch_1
     move-exception p0
 
-    .line 64
+    .line 375
     :goto_0
     return-object v0
 .end method
 
-.method private static scanManager(Ljava/lang/Object;I)Z
+.method private static contains(Landroid/view/View;Landroid/view/View;)Z
+    .locals 2
+
+    .line 319
+    const/4 v0, 0x0
+
+    if-nez p1, :cond_0
+
+    return v0
+
+    .line 320
+    :cond_0
+    nop
+
+    :goto_0
+    if-eqz p1, :cond_3
+
+    .line 321
+    if-ne p1, p0, :cond_1
+
+    const/4 p0, 0x1
+
+    return p0
+
+    .line 322
+    :cond_1
+    invoke-virtual {p1}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
+
+    move-result-object p1
+
+    .line 323
+    instance-of v1, p1, Landroid/view/View;
+
+    if-eqz v1, :cond_2
+
+    check-cast p1, Landroid/view/View;
+
+    goto :goto_1
+
+    :cond_2
+    const/4 p1, 0x0
+
+    .line 324
+    :goto_1
+    goto :goto_0
+
+    .line 325
+    :cond_3
+    return v0
+.end method
+
+.method private static dialog(Ljava/lang/Object;I)Landroid/app/Dialog;
     .locals 5
 
-    .line 99
+    .line 329
     const/4 v0, 0x4
 
     const/4 v1, 0x0
 
     if-le p1, v0, :cond_0
 
-    return v1
+    return-object v1
 
-    .line 100
+    .line 330
     :cond_0
     const-string v0, "getFragments"
 
@@ -227,14 +252,14 @@
 
     move-result-object p0
 
-    .line 101
+    .line 331
     instance-of v0, p0, Ljava/util/List;
 
     if-nez v0, :cond_1
 
-    return v1
+    return-object v1
 
-    .line 102
+    .line 332
     :cond_1
     check-cast p0, Ljava/util/List;
 
@@ -253,12 +278,12 @@
 
     move-result-object v0
 
-    .line 103
+    .line 333
     if-nez v0, :cond_2
 
     goto :goto_0
 
-    .line 104
+    .line 334
     :cond_2
     const-string v2, "getDialog"
 
@@ -266,36 +291,42 @@
 
     move-result-object v2
 
-    .line 105
+    .line 335
     instance-of v3, v2, Landroid/app/Dialog;
-
-    const/4 v4, 0x1
 
     if-eqz v3, :cond_3
 
-    .line 106
     check-cast v2, Landroid/app/Dialog;
 
+    invoke-virtual {v2}, Landroid/app/Dialog;->isShowing()Z
+
+    move-result v3
+
+    if-eqz v3, :cond_3
+
+    .line 336
     invoke-virtual {v2}, Landroid/app/Dialog;->getWindow()Landroid/view/Window;
 
-    move-result-object v2
+    move-result-object v3
 
-    .line 107
-    if-eqz v2, :cond_3
+    .line 337
+    if-eqz v3, :cond_3
 
-    invoke-virtual {v2}, Landroid/view/Window;->getDecorView()Landroid/view/View;
+    invoke-virtual {v3}, Landroid/view/Window;->getDecorView()Landroid/view/View;
 
-    move-result-object v2
+    move-result-object v3
 
-    invoke-static {v2, v1}, Lcom/gramforge/NotInterestedTapper;->scanView(Landroid/view/View;I)Z
+    const/4 v4, 0x0
 
-    move-result v2
+    invoke-static {v3, v4}, Lcom/gramforge/NotInterestedTapper;->hasTarget(Landroid/view/View;I)Z
 
-    if-eqz v2, :cond_3
+    move-result v3
 
-    return v4
+    if-eqz v3, :cond_3
 
-    .line 109
+    return-object v2
+
+    .line 339
     :cond_3
     const-string v2, "getChildFragmentManager"
 
@@ -303,57 +334,49 @@
 
     move-result-object v0
 
-    .line 110
-    if-eqz v0, :cond_4
-
     add-int/lit8 v2, p1, 0x1
 
-    invoke-static {v0, v2}, Lcom/gramforge/NotInterestedTapper;->scanManager(Ljava/lang/Object;I)Z
+    invoke-static {v0, v2}, Lcom/gramforge/NotInterestedTapper;->dialog(Ljava/lang/Object;I)Landroid/app/Dialog;
 
-    move-result v0
+    move-result-object v0
 
+    .line 340
     if-eqz v0, :cond_4
 
-    return v4
+    return-object v0
 
-    .line 111
+    .line 341
     :cond_4
     goto :goto_0
 
-    .line 112
+    .line 342
     :cond_5
-    return v1
+    return-object v1
 .end method
 
-.method private static scanView(Landroid/view/View;I)Z
+.method private static hasTarget(Landroid/view/View;I)Z
     .locals 5
 
-    .line 116
+    .line 346
     const/4 v0, 0x0
 
-    if-eqz p0, :cond_6
+    if-eqz p0, :cond_4
 
-    const/16 v1, 0x1e
+    const/16 v1, 0x28
 
-    if-gt p1, v1, :cond_6
+    if-le p1, v1, :cond_0
 
-    invoke-virtual {p0}, Landroid/view/View;->isShown()Z
+    goto :goto_1
 
-    move-result v1
-
-    if-nez v1, :cond_0
-
-    goto/16 :goto_3
-
-    .line 117
+    .line 347
     :cond_0
     instance-of v1, p0, Landroid/widget/TextView;
 
     const/4 v2, 0x1
 
-    if-eqz v1, :cond_3
+    if-eqz v1, :cond_1
 
-    .line 118
+    .line 348
     move-object v1, p0
 
     check-cast v1, Landroid/widget/TextView;
@@ -362,10 +385,10 @@
 
     move-result-object v1
 
-    .line 119
-    if-eqz v1, :cond_3
+    .line 349
+    if-eqz v1, :cond_1
 
-    invoke-virtual {v1}, Ljava/lang/Object;->toString()Ljava/lang/String;
+    invoke-interface {v1}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
 
     move-result-object v1
 
@@ -379,323 +402,135 @@
 
     move-result v1
 
+    if-eqz v1, :cond_1
+
+    return v2
+
+    .line 351
+    :cond_1
+    instance-of v1, p0, Landroid/view/ViewGroup;
+
     if-eqz v1, :cond_3
 
-    .line 120
-    nop
+    .line 352
+    check-cast p0, Landroid/view/ViewGroup;
 
-    .line 121
-    move-object v3, p0
-
+    .line 353
     move v1, v0
 
     :goto_0
-    const/4 v4, 0x5
-
-    if-ge v1, v4, :cond_3
-
-    if-eqz v3, :cond_3
-
-    .line 122
-    invoke-virtual {v3}, Landroid/view/View;->isClickable()Z
-
-    move-result v4
-
-    if-eqz v4, :cond_1
-
-    invoke-virtual {v3}, Landroid/view/View;->isEnabled()Z
-
-    move-result v4
-
-    if-eqz v4, :cond_1
-
-    invoke-virtual {v3}, Landroid/view/View;->performClick()Z
-
-    move-result v4
-
-    if-eqz v4, :cond_1
-
-    .line 123
-    return v2
-
-    .line 125
-    :cond_1
-    invoke-virtual {v3}, Landroid/view/View;->getParent()Landroid/view/ViewParent;
-
-    move-result-object v3
-
-    .line 126
-    instance-of v4, v3, Landroid/view/View;
-
-    if-eqz v4, :cond_2
-
-    check-cast v3, Landroid/view/View;
-
-    goto :goto_1
-
-    :cond_2
-    const/4 v3, 0x0
-
-    .line 121
-    :goto_1
-    add-int/lit8 v1, v1, 0x1
-
-    goto :goto_0
-
-    .line 130
-    :cond_3
-    instance-of v1, p0, Landroid/view/ViewGroup;
-
-    if-eqz v1, :cond_5
-
-    .line 131
-    check-cast p0, Landroid/view/ViewGroup;
-
-    .line 132
-    move v1, v0
-
-    :goto_2
     invoke-virtual {p0}, Landroid/view/ViewGroup;->getChildCount()I
 
     move-result v3
 
-    if-ge v1, v3, :cond_5
+    if-ge v1, v3, :cond_3
 
-    .line 133
     invoke-virtual {p0, v1}, Landroid/view/ViewGroup;->getChildAt(I)Landroid/view/View;
 
     move-result-object v3
 
     add-int/lit8 v4, p1, 0x1
 
-    invoke-static {v3, v4}, Lcom/gramforge/NotInterestedTapper;->scanView(Landroid/view/View;I)Z
+    invoke-static {v3, v4}, Lcom/gramforge/NotInterestedTapper;->hasTarget(Landroid/view/View;I)Z
 
     move-result v3
 
-    if-eqz v3, :cond_4
+    if-eqz v3, :cond_2
 
     return v2
 
-    .line 132
-    :cond_4
+    :cond_2
     add-int/lit8 v1, v1, 0x1
-
-    goto :goto_2
-
-    .line 136
-    :cond_5
-    return v0
-
-    .line 116
-    :cond_6
-    :goto_3
-    return v0
-.end method
-
-.method public static schedule(Landroid/view/View;)V
-    .locals 2
-
-    .line 24
-    if-nez p0, :cond_0
-
-    return-void
-
-    .line 25
-    :cond_0
-    new-instance v0, Landroid/os/Handler;
-
-    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
-
-    move-result-object v1
-
-    invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
-
-    .line 26
-    new-instance v1, Lcom/gramforge/NotInterestedTapper$1;
-
-    invoke-direct {v1, p0, v0}, Lcom/gramforge/NotInterestedTapper$1;-><init>(Landroid/view/View;Landroid/os/Handler;)V
-
-    invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
-
-    .line 45
-    return-void
-.end method
-
-.method private static scrollActionSheet(Landroid/view/View;)Z
-    .locals 5
-
-    .line 88
-    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
-
-    move-result-object p0
-
-    invoke-static {p0}, Lcom/gramforge/NotInterestedTapper;->activityOf(Landroid/content/Context;)Landroid/app/Activity;
-
-    move-result-object p0
-
-    .line 89
-    const/4 v0, 0x0
-
-    if-nez p0, :cond_0
-
-    return v0
-
-    .line 90
-    :cond_0
-    invoke-static {p0}, Lcom/gramforge/NotInterestedTapper;->actionSheet(Landroid/app/Activity;)Landroid/view/View;
-
-    move-result-object v1
-
-    .line 91
-    if-nez v1, :cond_1
-
-    return v0
-
-    .line 92
-    :cond_1
-    invoke-virtual {p0}, Landroid/app/Activity;->getResources()Landroid/content/res/Resources;
-
-    move-result-object v2
-
-    const-string v3, "id"
-
-    invoke-virtual {p0}, Landroid/app/Activity;->getPackageName()Ljava/lang/String;
-
-    move-result-object p0
-
-    const-string v4, "recycler_view"
-
-    invoke-virtual {v2, v4, v3, p0}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
-
-    move-result p0
-
-    .line 93
-    const/4 v2, 0x0
-
-    if-nez p0, :cond_2
-
-    move-object p0, v2
 
     goto :goto_0
 
-    :cond_2
-    invoke-virtual {v1, p0}, Landroid/view/View;->findViewById(I)Landroid/view/View;
-
-    move-result-object p0
-
-    .line 94
-    :goto_0
-    if-eqz p0, :cond_3
-
-    invoke-virtual {p0}, Landroid/view/View;->isShown()Z
-
-    move-result v1
-
-    if-eqz v1, :cond_3
-
-    const/4 v1, 0x1
-
-    invoke-virtual {p0, v1}, Landroid/view/View;->canScrollVertically(I)Z
-
-    move-result v3
-
-    if-eqz v3, :cond_3
-
-    .line 95
-    const/16 v3, 0x1000
-
-    invoke-virtual {p0, v3, v2}, Landroid/view/View;->performAccessibilityAction(ILandroid/os/Bundle;)Z
-
-    move-result p0
-
-    if-eqz p0, :cond_3
-
-    move v0, v1
-
-    goto :goto_1
-
+    .line 355
     :cond_3
-    nop
+    return v0
 
-    .line 94
+    .line 346
+    :cond_4
     :goto_1
     return v0
 .end method
 
-.method private static tap(Landroid/view/View;)Z
+.method public static schedule(Landroid/view/View;)V
     .locals 3
 
-    .line 69
-    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
-
-    move-result-object p0
-
-    invoke-static {p0}, Lcom/gramforge/NotInterestedTapper;->activityOf(Landroid/content/Context;)Landroid/app/Activity;
-
-    move-result-object p0
-
-    .line 70
-    const/4 v0, 0x0
-
+    .line 46
     if-nez p0, :cond_0
 
-    return v0
+    return-void
 
-    .line 71
+    .line 48
     :cond_0
-    invoke-static {p0}, Lcom/gramforge/NotInterestedTapper;->actionSheet(Landroid/app/Activity;)Landroid/view/View;
+    :try_start_0
+    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;
 
-    move-result-object v1
+    move-result-object v0
 
-    .line 72
-    if-eqz v1, :cond_1
+    invoke-static {v0}, Lcom/gramforge/NotInterestedTapper;->activityOf(Landroid/content/Context;)Landroid/app/Activity;
 
-    invoke-static {v1, v0}, Lcom/gramforge/NotInterestedTapper;->scanView(Landroid/view/View;I)Z
+    move-result-object v0
 
-    move-result p0
+    .line 49
+    if-nez v0, :cond_1
 
-    return p0
+    const/4 v1, 0x0
 
-    .line 73
+    goto :goto_0
+
     :cond_1
-    const-string v1, "getSupportFragmentManager"
-
-    invoke-static {p0, v1}, Lcom/gramforge/NotInterestedTapper;->call(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
+    invoke-virtual {v0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
 
     move-result-object v1
 
-    .line 74
-    invoke-static {v1, v0}, Lcom/gramforge/NotInterestedTapper;->scanManager(Ljava/lang/Object;I)Z
-
-    move-result v1
-
-    const/4 v2, 0x1
-
+    .line 50
+    :goto_0
     if-eqz v1, :cond_2
 
-    return v2
+    invoke-virtual {v1}, Landroid/view/Window;->getDecorView()Landroid/view/View;
 
-    .line 76
+    move-result-object v1
+
+    goto :goto_1
+
     :cond_2
-    invoke-virtual {p0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
+    invoke-virtual {p0}, Landroid/view/View;->getRootView()Landroid/view/View;
 
-    move-result-object p0
+    move-result-object v1
 
-    .line 77
-    if-eqz p0, :cond_3
+    .line 51
+    :goto_1
+    if-nez v1, :cond_3
 
-    invoke-virtual {p0}, Landroid/view/Window;->getDecorView()Landroid/view/View;
+    return-void
 
-    move-result-object p0
-
-    invoke-static {p0, v0}, Lcom/gramforge/NotInterestedTapper;->scanView(Landroid/view/View;I)Z
-
-    move-result p0
-
-    if-eqz p0, :cond_3
-
-    move v0, v2
-
+    .line 52
     :cond_3
-    return v0
+    new-instance v2, Lcom/gramforge/NotInterestedTapper$Session;
+
+    invoke-direct {v2, v0, v1, p0}, Lcom/gramforge/NotInterestedTapper$Session;-><init>(Landroid/app/Activity;Landroid/view/View;Landroid/view/View;)V
+
+    invoke-virtual {v2}, Lcom/gramforge/NotInterestedTapper$Session;->start()V
+    :try_end_0
+    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+
+    .line 55
+    goto :goto_2
+
+    .line 53
+    :catch_0
+    move-exception p0
+
+    .line 54
+    const-string v0, "GramForge"
+
+    const-string v1, "Not interested could not start"
+
+    invoke-static {v0, v1, p0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    .line 56
+    :goto_2
+    return-void
 .end method

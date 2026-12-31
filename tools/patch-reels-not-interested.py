@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Turn the More button on organic Reels into one-tap Not interested.
 
-Instagram's own menu still opens, and NotInterestedTapper picks the row. The
+Instagram's own menu still opens, and NotInterestedTapper picks the row while
+keeping the menu transparent from its first frame, so it is never seen. The
 click listener is wrapped where the component stores it, and the icon and label
 go through a helper, so nothing depends on which registers happen to be free.
 Sponsored Reels keep the normal More button.
@@ -31,7 +32,8 @@ from smali_match import (
 
 FUNCTION1 = "Lkotlin/jvm/functions/Function1;"
 ASSETS = Path(__file__).resolve().parents[1] / "assets/smali/not-interested"
-TAPPER = ("NotInterestedTapper.smali", "NotInterestedTapper$1.smali")
+# tools/android/NotInterestedTapper.java compiled to smali, inner classes included.
+TAPPER = ("NotInterestedTapper.smali", "NotInterestedTapper$Session.smali", "NotInterestedTapper$Session$1.smali")
 INVOKE = "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
 
 BUTTON_SMALI = """.class public final Lcom/gramforge/ReelsMore;
