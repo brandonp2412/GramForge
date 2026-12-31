@@ -37,7 +37,7 @@ MUTED_CHANNELS = (
 )
 DEBUG_KEY = "morphe_debug"
 WRITES = r'(?m)^\s+(?:move(?:-result)?(?:-object)?(?:/\S+)?|const(?:-\S+)?|sget(?:-\S+)?|iget(?:-\S+)?|new-instance|new-array|aget(?:-\S+)?)\s+'
-NAV = dict(home="home", reels="reels", direct="messages", search="search", profile="profile", create="create")
+NAV = {"home": "home", "reels": "reels", "direct": "messages", "search": "search", "profile": "profile", "create": "create"}
 
 def rewrite(source: str, defaults: dict[str, bool], start_tab: str = "HOME", muted_channels: tuple[str, ...] = ()) -> str:
     pattern = r"(?ms)^\.method static constructor <clinit>\(\)V.*?^\.end method"

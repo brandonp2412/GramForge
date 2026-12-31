@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Rewrite an APK ZIP with consistent local/central-directory metadata."""
 from __future__ import annotations
+
 import sys
 import zipfile
 from pathlib import Path
+
 
 def main() -> None:
     if len(sys.argv) != 3:

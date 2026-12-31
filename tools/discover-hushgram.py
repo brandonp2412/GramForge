@@ -52,7 +52,7 @@ def select_asset(release, repo, suffix):
         raise ValueError(f"Invalid asset metadata for {repo}")
     if url != f"https://github.com/{repo}/releases/download/{tag}/{name}":
         raise ValueError(f"Unexpected asset URL for {repo}")
-    return dict(repo=repo, tag=tag, name=name, url=url, sha256=digest[7:], size=size)
+    return {"repo": repo, "tag": tag, "name": name, "url": url, "sha256": digest[7:], "size": size}
 
 def verified_bytes(asset, fetch):
     data = fetch(asset["url"])

@@ -12,19 +12,19 @@ VERSION, BUILD = "460.0.0.45.74", "386614099"
 m = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/discover-hushgram.py"))
 
 def asset(repo, name, data=b"fixture", tag="v0.0.22"):
-    return dict(name=name, size=len(data), digest="sha256:" + hashlib.sha256(data).hexdigest(),
-                browser_download_url=f"https://github.com/{repo}/releases/download/{tag}/{name}")
+    return {"name": name, "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+                "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{name}"}
 
 def release(*assets, tag="v0.0.22", **kwargs):
-    return dict(tag_name=tag, assets=list(assets), draft=False, prerelease=False) | kwargs
+    return {"tag_name": tag, "assets": list(assets), "draft": False, "prerelease": False} | kwargs
 
 def fixture():
     repo = m["REPOS"]["hushgram"][0]
     b = m["select_asset"](release(asset(repo, "patches.mpp")), repo, ".mpp")
-    receipt = dict(release=dict(tag=b["tag"], commit="abc"), bundle=dict(file=b["name"], sha256=b["sha256"].upper(), sizeBytes=b["size"]),
-                   targets=[dict(source=dict(package="com.instagram.android", versionName=VERSION, versionCode=BUILD, forced=False),
-                                 patches=[dict(name=x, applied=True) for x in m["REQUIRED"]])],
-                   toolchain=dict(patcherVersion="2.4.0"))
+    receipt = {"release": {"tag": b["tag"], "commit": "abc"}, "bundle": {"file": b["name"], "sha256": b["sha256"].upper(), "sizeBytes": b["size"]},
+                   "targets": [{"source": {"package": "com.instagram.android", "versionName": VERSION, "versionCode": BUILD, "forced": False},
+                                 "patches": [{"name": x, "applied": True} for x in m["REQUIRED"]]}],
+                   "toolchain": {"patcherVersion": "2.4.0"}}
     return b, receipt
 
 def test_receipt_matches():
@@ -67,7 +67,7 @@ def test_asset_rejects_missing_digest_and_wrong_origin():
         with pytest.raises(ValueError): m["select_asset"](release(bad),repo,".mpp")
 
 def test_stage_checks_download_and_reuses_cache(tmp_path):
-    b,r=fixture()
+    b,_r=fixture()
     manifest={"assets":{"hushgram":b}}
     with pytest.raises(ValueError): m["stage"](tmp_path,manifest,True,lambda _: b"bad")
     assert not (tmp_path/"release.json").exists()
@@ -123,7 +123,7 @@ def test_invalid_cli_metadata_fails_closed():
         m["embedded_patcher_version"](b"not a jar")
 
 def test_discovery_rejects_unreleased_457_custom_port():
-    bundle, receipt = fixture()
+    _bundle, receipt = fixture()
     hush_repo, _ = m["REPOS"]["hushgram"]
     custom_repo, _ = m["REPOS"]["custom"]
     receipt_data = json.dumps(receipt).encode()

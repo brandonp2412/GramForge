@@ -69,7 +69,7 @@ printf '{}' > "$2/patch-report.json"
     return repo, env, releases
 
 def run_update(repo, env):
-    return subprocess.run(["bash", str(repo / "update-apps.sh")], cwd=repo, env=env, capture_output=True, text=True)
+    return subprocess.run(["bash", str(repo / "update-apps.sh")], cwd=repo, env=env, capture_output=True, text=True, check=False)
 
 def test_atomic_promotion_and_no_repeat(setup):
     repo, env, _ = setup
@@ -79,7 +79,7 @@ def test_atomic_promotion_and_no_repeat(setup):
     (repo / ".patched-app-state").write_text("INSTAGRAM_PATCH_PROFILE=old\n")
     assert run_update(repo, env).returncode == 0
     assert out.read_bytes() == b"new verified candidate"
-    assert list((out.parent / "rollback").glob("*.apk"))[0].read_bytes() == b"old production"
+    assert next(iter((out.parent / "rollback").glob("*.apk"))).read_bytes() == b"old production"
     assert run_update(repo, env).returncode == 0
     assert (repo / ".test-build-count").read_text().splitlines() == ["build"]
 

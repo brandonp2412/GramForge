@@ -22,12 +22,12 @@ def release(repo, tag, body):
 
 class MatrixNotificationTests(unittest.TestCase):
     def options(self, **changes):
-        values = dict(
-            title="GramForge APK ready", error_log=None, version="450.0.0.50.77",
-            release_tag="v450-0-0-50-77", previous_release_tag="v446-0-0-49-77",
-            patches_tag="v2.8.2", previous_patches_tag="v2.8.1",
-            url="https://apks.test/a.apk?x=1&download=true",
-        )
+        values = {
+            "title": "GramForge APK ready", "error_log": None, "version": "450.0.0.50.77",
+            "release_tag": "v450-0-0-50-77", "previous_release_tag": "v446-0-0-49-77",
+            "patches_tag": "v2.8.2", "previous_patches_tag": "v2.8.1",
+            "url": "https://apks.test/a.apk?x=1&download=true",
+        }
         values.update(changes)
         return argparse.Namespace(**values)
 
@@ -83,15 +83,15 @@ class MatrixNotificationTests(unittest.TestCase):
 
     def test_missing_old_tag_raises_instead_of_claiming_complete_changelog(self):
         current = release(HUSH, "v450-0-0-50-77", "- Real fix")
-        with patch.object(notification.urllib.request, "urlopen"):
-            with patch.object(notification.json, "load", return_value=[current]):
-                with self.assertRaises(notification.ChangelogUnavailable):
-                    notification.fetch_release_range(HUSH, "v450-0-0-50-77", "v446-0-0-49-77")
+        with patch.object(notification.urllib.request, "urlopen"), \
+                patch.object(notification.json, "load", return_value=[current]), \
+                self.assertRaises(notification.ChangelogUnavailable):
+            notification.fetch_release_range(HUSH, "v450-0-0-50-77", "v446-0-0-49-77")
 
     def test_changelog_fetch_failure_blocks_message(self):
-        with patch.object(notification, "fetch_release_range", side_effect=notification.ChangelogUnavailable("rate limited")):
-            with self.assertRaises(notification.ChangelogUnavailable):
-                notification.make_payload(self.options())
+        with patch.object(notification, "fetch_release_range", side_effect=notification.ChangelogUnavailable("rate limited")), \
+                self.assertRaises(notification.ChangelogUnavailable):
+            notification.make_payload(self.options())
 
     def test_adb_install_notification_is_immediate_and_never_fetches_changelog(self):
         with patch.object(notification, "fetch_release_range", side_effect=AssertionError("unexpected fetch")):

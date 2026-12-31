@@ -327,7 +327,7 @@ def edit(path, old, new, count=1):
     path.write_text(source.replace(old, new, count))
 
 
-VARIANTS = [dict(seed=1), dict(seed=2, boolean_gate=True), dict(seed=3, pooled=True), dict(seed=4, boxed_state=True)]
+VARIANTS = [{"seed": 1}, {"seed": 2, "boolean_gate": True}, {"seed": 3, "pooled": True}, {"seed": 4, "boxed_state": True}]
 
 
 @pytest.mark.parametrize("options", VARIANTS, ids=str)

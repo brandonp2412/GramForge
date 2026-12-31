@@ -24,7 +24,7 @@ def stock(tmp_path, monkeypatch):
     monkeypatch.setitem(m["verify"].__globals__, "identity", tool(lambda f: f[1:]))
 
     def make(path=None, abi="arm64-v8a", **changes):
-        base = dict(signer={META}, package="com.instagram.android", version=VERSION, build=BUILD) | changes
+        base = {"signer": {META}, "package": "com.instagram.android", "version": VERSION, "build": BUILD} | changes
         path = path or tmp_path / "stock.xapk"
         with zipfile.ZipFile(path, "w") as bundle:
             for name, split in (("base.apk", False), ("config.xxhdpi.apk", True)):
@@ -47,14 +47,14 @@ def test_genuine_archive_is_accepted(stock):
 
 
 @pytest.mark.parametrize("changes, reason", [
-    (dict(signer={"0" * 64}), "not signed by Meta"),
-    (dict(signer={META, "0" * 64}), "not signed by Meta"),
-    (dict(signer=set()), "not signed by Meta"),
-    (dict(split_signer={"0" * 64}), "not signed by Meta"),
-    (dict(version="461.0.0.0.1"), "expected 460"),
-    (dict(build="386614098"), "expected com.instagram.android build 386614099"),
-    (dict(package="com.instagram.lite"), "expected com.instagram.android"),
-    (dict(abi="x86_64"), "no arm64-v8a"),
+    ({"signer": {"0" * 64}}, "not signed by Meta"),
+    ({"signer": {META, "0" * 64}}, "not signed by Meta"),
+    ({"signer": set()}, "not signed by Meta"),
+    ({"split_signer": {"0" * 64}}, "not signed by Meta"),
+    ({"version": "461.0.0.0.1"}, "expected 460"),
+    ({"build": "386614098"}, "expected com.instagram.android build 386614099"),
+    ({"package": "com.instagram.lite"}, "expected com.instagram.android"),
+    ({"abi": "x86_64"}, "no arm64-v8a"),
 ])
 def test_wrong_archives_are_refused(stock, changes, reason):
     m, make = stock
@@ -95,8 +95,8 @@ def test_version_missing_from_the_mirror_means_wait(stock, tmp_path):
 
     class Done:
         returncode, stdout, stderr = 0, "Downloading...", ""
-    m["download"].__globals__["subprocess"] = type("S", (), dict(
-        run=staticmethod(lambda *a, **k: type("R", (), dict(returncode=0, stdout="/apkeep\n", stderr=""))()),
-        TimeoutExpired=TimeoutError))
+    m["download"].__globals__["subprocess"] = type("S", (), {
+        "run": staticmethod(lambda *a, **k: type("R", (), {"returncode": 0, "stdout": "/apkeep\n", "stderr": ""})()),
+        "TimeoutExpired": TimeoutError})
     with pytest.raises(m["Unavailable"], match="not available to download yet"):
         m["download"](VERSION, tmp_path, attempt=lambda *a, **k: Done())
